@@ -8,7 +8,7 @@ import './style.css'
 // 从 src/web/js/page-forgot-password.js 搬过来，行为逐条对齐：
 // 手机号 /^1\d{10}$/、冷却按服务端给的 cooldown、密码至少 6 位、
 // 成功后 alert 再跳 /login/。
-export function App() {
+function App() {
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -68,6 +68,7 @@ export function App() {
     <div className="auth-wrapper">
       <div className="auth-card">
         <h1>重置密码</h1>
+        <p className="sub">验证手机号，设置新密码</p>
 
         <form className="auth-form" onSubmit={onSubmit}>
           <label>手机号</label>
@@ -92,18 +93,17 @@ export function App() {
 
           <label>新密码</label>
           <input
-            type="password" placeholder="输入新密码" aria-describedby="passwordRule" autoComplete="new-password" required
+            type="password" placeholder="至少 6 位新密码" autoComplete="new-password" required
             value={password} onChange={(e) => setPassword(e.target.value)}
           />
 
-          <p id="passwordRule" className="password-rule">密码至少 6 位</p>
-          <p className="auth-error" role="alert">{error}</p>
+          <p className="auth-error">{error}</p>
           <button type="submit" className="auth-btn" disabled={submitting}>
             {submitting ? '重置中…' : '重置密码'}
           </button>
         </form>
 
-        <p className="auth-link"><a href="/login/">返回登录</a></p>
+        <p className="auth-link">想起密码了？<a href="/login/">返回登录</a></p>
         <a href="/" className="auth-back">← 返回首页</a>
       </div>
     </div>

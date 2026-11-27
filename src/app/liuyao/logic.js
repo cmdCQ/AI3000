@@ -456,7 +456,7 @@ export function renderMethodParams() {
   switch(state.currentMethod) {
     case 'coin':
       h = '<div class="coin-toss-area">'+
-          '<div class="coin-instr">点铜钱开始，再点一次停止，得到一爻；共摇 6 次。</div>'+
+          '<div class="coin-instr">请集中精力默想所占之事<br>点击铜钱开始旋转，再次点击可得一爻</div>'+
           '<div class="coin-row" id="coinRow" onclick="coinClick()">'+
           '  <div class="coin-slot" id="coinSlot0"><img src="/assets/img/liuyao/coin_hua.png" id="coinImg0"></div>'+
           '  <div class="coin-slot" id="coinSlot1"><img src="/assets/img/liuyao/coin_hua.png" id="coinImg1"></div>'+

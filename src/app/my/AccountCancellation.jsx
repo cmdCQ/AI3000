@@ -44,14 +44,14 @@ export default function AccountCancellation({ username, onClose }) {
   return <dialog ref={dialog} className="cancellation-dialog" aria-labelledby="cancellationTitle" aria-describedby="cancellationWarning" onCancel={event => { event.preventDefault(); if (!inFlight.current) onClose(); }}>
     <form onSubmit={submit} aria-busy={pending}>
       <h2 id="cancellationTitle">永久注销账号</h2>
-      <p id="cancellationWarning" className="cancellation-warning">注销后账号不可恢复，已保存的命盘、卦例、咨询、聊天等关联业务记录将删除。备份及依法保留的信息按隐私政策处理。</p>
+      <p id="cancellationWarning" className="cancellation-warning">注销后无法恢复。账号及全部用户业务数据将永久删除，无法再登录或找回。</p>
       <ul className="cancellation-data">
         <li>账号资料、登录身份与绑定信息</li>
         <li>所有命盘、排盘记录与相关资料</li>
         <li>AI 解读、聊天、追问及历史记录</li>
         <li>会员等级、积分用量、建议及账号绑定信息</li>
       </ul>
-      <p className="cancellation-help">如需保留资料，请先自行保存。<a href="/legal/#privacy">查看隐私政策</a></p>
+      <p className="cancellation-help">如需保留资料，请先自行备份。注销不是退出登录，也不能撤销。</p>
       <fieldset disabled={pending}>
         <label htmlFor="cancellationConfirmation">输入当前账号：<strong>{username}</strong></label>
         <input id="cancellationConfirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} required aria-describedby="cancellationExact" />
@@ -61,13 +61,13 @@ export default function AccountCancellation({ username, onClose }) {
           <label htmlFor="cancellationPassword">登录密码</label>
           <input id="cancellationPassword" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required />
         </>}
-        <label className="cancellation-ack"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} required /><span>我已了解注销后果及隐私政策中的保留说明，确认注销账号。</span></label>
+        <label className="cancellation-ack"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} required /><span>我已了解全部数据将永久删除，确认注销且无法恢复。</span></label>
       </fieldset>
       {error && <p className="cancellation-error" role="alert">{error}</p>}
       {pending && <p role="status">正在处理，请勿关闭页面或重复提交…</p>}
       <div className="cancellation-actions">
         <button type="button" ref={cancelButton} disabled={pending} onClick={onClose}>暂不注销</button>
-        <button type="submit" className="cancellation-submit" disabled={pending || !capability || !verified || confirmation !== username || !acknowledged}>永久注销账号</button>
+        <button type="submit" className="cancellation-submit" disabled={pending || !capability || !verified || confirmation !== username || !acknowledged}>{pending ? '处理中…' : '永久注销账号'}</button>
       </div>
     </form>
   </dialog>;

@@ -1,4 +1,3 @@
-import { showResultState } from '../mhys/resultState.js';
 import { AUTH } from '../shared/auth.js';
 import { refreshAIPanel } from '../shared/aiPanel.js';
 import { currentRecordId, savedAnalysis, currentResultMeta, currentAiPayload, renderAnalysis, renderResult } from '../shared/mhysRender.js';
@@ -43,12 +42,11 @@ export async function load() {
       var headers = token ? { 'Authorization':'Bearer '+token } : {};
       var resp = await fetch('/api/mhys-records/'+id, { headers:headers });
       if (!resp.ok) {
-        showResultState(area, 'mhys', { status: resp.status, retry: load });
+        area.innerHTML = '<div class="load-state"><p>排盘记录不存在或已删除</p></div>';
         return;
       }
       var data = await resp.json();
       var result = typeof data.result_data === 'string' ? JSON.parse(data.result_data) : data.result_data;
-      if (!result || !result.gua) { showResultState(area, 'mhys', { incomplete: true }); return; }
       result.topic = data.topic;
       result.createdAt = data.created_at ? new Date(data.created_at) : null;
       setCurrentResultMeta( {
@@ -71,7 +69,7 @@ export async function load() {
       // 必须在上面两行**之后**：早了 panel 认不到这份解析，画的还是「开始解卦」。
       if (typeof refreshAIPanel === 'function') refreshAIPanel();
     } catch(e) {
-      showResultState(area, 'mhys', { retry: load });
+      area.innerHTML = '<div class="load-state"><p>加载失败，请重试</p></div>';
     }
   } else {
     var stored = localStorage.getItem('mhys_result') || sessionStorage.getItem('mhys_result');
@@ -79,9 +77,9 @@ export async function load() {
       area.innerHTML = '<div class="load-state"><p>没有排盘结果</p><a href="/mhys/" style="color:var(--accent);font-size:0.85rem;text-decoration:none;margin-top:0.5rem;display:inline-block">返回排盘</a></div>';
       return;
     }
-    var result;
-    try { result = JSON.parse(stored); } catch (e) { showResultState(area, 'mhys', { incomplete: true }); return; }
-    if (!result || !result.gua) { showResultState(area, 'mhys', { incomplete: true }); return; }
+    localStorage.removeItem('mhys_result');
+    sessionStorage.removeItem('mhys_result');
+    var result = JSON.parse(stored);
     setCurrentResultMeta( {
       divinationTime: result.divinationTime || '',
       createdAt: result.createdAt || '',
@@ -93,8 +91,6 @@ export async function load() {
     });
     area.innerHTML = renderResult(result);
     renderAnalysis();
-    localStorage.removeItem('mhys_result');
-    sessionStorage.removeItem('mhys_result');
     // ⚠ 这个分支**没有 await**（数据直接从 localStorage 读），所以跑到这儿时页面还在
     //    解析中，末尾的 `/js/ai_panel.js` 很可能还没执行 —— 直接调会静默什么都不发生。
     //    等 DOMContentLoaded：解析阻塞型脚本全都执行完之后才触发，那时引擎一定在了。

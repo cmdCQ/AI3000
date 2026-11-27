@@ -6,5 +6,5 @@ import './history.css';
 
 const records = createDivinationRecords('mhys');
 createRoot(document.getElementById('root')).render(
-  <RecordsHistoryPage title="排盘记录" backHref="/mhys/" searchPlaceholder="搜索已加载记录…" noResultsText="已加载记录中没有匹配的卦例" loginDescription="" {...records} />
+  <RecordsHistoryPage title="排盘记录" backHref="/mhys/" {...records} />
 );

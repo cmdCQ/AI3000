@@ -16,7 +16,7 @@ import './style.css'
 // （视觉基线拍的就是这一帧，会拍到假的东西）。
 if (isLoggedIn()) window.location.href = HOME_URL
 
-export function LoginPage() {
+function LoginPage() {
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -49,7 +49,8 @@ export function LoginPage() {
   return (
     <div className="auth-wrapper">
       <div className="auth-card">
-        <h1>登录</h1>
+        <h1>易三千</h1>
+        <p className="sub">登录以使用 AI 命理解读</p>
 
         <form className="auth-form" id="loginForm" onSubmit={onSubmit}>
           <label>手机号</label>

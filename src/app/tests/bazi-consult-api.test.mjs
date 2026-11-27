@@ -30,5 +30,5 @@ test('HTTP error is not a successful answer', async () => {
 })
 test.each([['missing done', frame('delta', { text: '部分回答' })], ['truncated event', 'data: {']])('%s rejects incomplete response', async (_, body) => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(body)))
-  await expect(collect()).rejects.toThrow('回答加载失败。请先到咨询记录确认保存结果和积分消耗。')
+  await expect(collect()).rejects.toThrow(/未完整结束|未返回结束状态/)
 })

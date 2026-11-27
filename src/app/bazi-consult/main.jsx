@@ -62,7 +62,7 @@ function useConsultationAdapter({ chartId, consultationId, presetRef, report }) 
         report({
           notice: aborted
             ? '已停止生成；已有内容保留，记录和积分请加载咨询记录确认。'
-            : (error.status ? error.message : '回答未完成，已接收的内容保留在这里。请先到咨询记录确认保存结果和积分消耗。'),
+            : (error.status ? error.message : '这次回答中途断了，已经生成的部分保留在这里，可以重新提问。'),
           draft: text,
           phase: 'done',
         })

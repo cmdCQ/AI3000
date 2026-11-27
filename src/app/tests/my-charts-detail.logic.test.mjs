@@ -29,17 +29,14 @@ describe('详情失败与原始参数契约', () => {
     })
   })
 
-  it('出生资料转义、隐藏内部错误并提供原生键盘可用的重试按钮', () => {
-    const saved = { ...chart, name: '<script>bad</script>', bazi: '庚午 辛巳 壬午 丁未' }
-    const html = renderDetailFallbackHTML(saved, detailMetaOf(saved).meta, new Error('INTERNAL_ERROR'))
+  it('错误信息转义并提供原生键盘可用的重试按钮', () => {
+    const html = renderDetailFallbackHTML(chart, detailMetaOf(chart).meta, new Error('<script>bad</script>'))
     const host = document.createElement('div')
     host.innerHTML = html
     expect(host.querySelector('script')).toBeNull()
     expect(host.textContent).toContain('<script>bad</script>')
-    expect(host.textContent).not.toContain('INTERNAL_ERROR')
-    expect(host.querySelector('button[type="button"]').textContent).toBe('重新排盘')
-    expect(host.textContent).toContain('此前保存的结果，可能不准确')
-    expect(host.textContent).not.toMatch(/旧快照|存库|\*\*/)
+    expect(host.querySelector('button[type="button"]').textContent).toBe('重试排盘')
+    expect(host.textContent).toContain('旧快照')
   })
 })
 

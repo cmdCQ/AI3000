@@ -112,7 +112,7 @@ const SHELL_HTML = `<div class="charts-wrapper" id="app">
         <!-- 搜索框：一键搜索全国城市及地区 -->
         <div class="place-search-wrap">
           <input type="text" class="place-search" id="placeSearch"
-            placeholder="搜索城市或区县"
+            placeholder="🔍 搜索城市或区县名称，一键填入…"
             autocomplete="off">
           <div class="place-suggestions" id="placeSuggestions"></div>
         </div>
@@ -142,7 +142,6 @@ const SHELL_HTML = `<div class="charts-wrapper" id="app">
         <input type="checkbox" id="f-true-solar" checked>
         <label for="f-true-solar">使用真太阳时</label>
       </div>
-      <p>按出生地经度和日期时差校正北京时间，仅用于时间展示；当前四柱仍按填写的出生时间计算。</p>
     </div>
 
     <button class="btn-submit-chart" id="btn-submit">开始排盘</button>

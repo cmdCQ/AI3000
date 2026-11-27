@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 import { getToken, isLoggedIn, openAuthModal } from '../lib/auth.js'
-import { cardFields, compatibilityNotice, createLinkHref, listError, resolveModule, resolveType } from './selectChart.logic.js'
+import { cardFields, compatibilityNotice, createLinkHref, emptyDescription, listError, resolveModule, resolveType } from './selectChart.logic.js'
 
 function ChartCard({ fields, consultationHref }) {
   return (
@@ -30,6 +30,7 @@ function GuestState() {
     <div className="empty-state">
       <div className="es-icon" aria-hidden="true">🔒</div>
       <h2 className="es-title">登录后查看已有命盘</h2>
+      <p className="es-desc">保存多份命盘，随时查看排盘；也可先进入新建入口。</p>
       <div className="state-actions">
         <button type="button" className="add-btn" onClick={() => openAuthModal('login')}>登录</button>
         <button type="button" className="secondary-btn" onClick={() => openAuthModal('register')}>注册</button>
@@ -92,12 +93,13 @@ export default function App() {
             <div className="empty-state">
               <div className="es-icon" aria-hidden="true">📜</div>
               <h2 className="es-title">还没有命盘</h2>
+              <p className="es-desc">{emptyDescription(type)}</p>
               <a href={createLinkHref(type)} id="create-link" className="add-btn">＋ 新建命盘</a>
             </div>
           ) : null}
           {phase === 'list' ? <div className="chart-list">{charts.map((c) => <ChartCard key={c.id} fields={cardFields(c)} consultationHref={type === 'charts' ? '/bazi-consult/?chartId=' + encodeURIComponent(c.id) : null} />)}</div> : null}
         </div>
-        {type === 'charts' && phase === 'list' ? <nav className="consultation-records" aria-label="咨询记录"><a className="consultation-record-card" href="/bazi-consult/?view=history"><span className="records-entry-icon" aria-hidden="true">☰</span><span className="records-entry-copy"><strong>咨询记录</strong></span><span className="card-arrow" aria-hidden="true">›</span></a></nav> : null}
+        {type === 'charts' && phase === 'list' ? <nav className="consultation-records" aria-label="咨询记录"><a className="consultation-record-card" href="/bazi-consult/?view=history"><span className="records-entry-icon" aria-hidden="true">☰</span><span className="records-entry-copy"><strong>咨询记录</strong><small>查看、继续或管理已有咨询</small></span><span className="card-arrow" aria-hidden="true">›</span></a></nav> : null}
       </section>
     </main>
   )

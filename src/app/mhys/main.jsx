@@ -141,7 +141,7 @@ const SHELL_HTML = `
             <span class="check">✓</span>报数起卦（拆半求和）
           </div>
           <div class="method-option" data-method="character" onclick="selectMethod('character',this)">
-            <span class="check">✓</span>文字起卦（至少 2 字）
+            <span class="check">✓</span>字占（按原文分层）
           </div>
           <div class="method-option" data-method="auto" onclick="selectMethod('auto',this)">
             <span class="check">✓</span>自动起卦

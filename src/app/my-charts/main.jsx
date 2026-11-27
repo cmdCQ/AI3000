@@ -14,7 +14,6 @@ import {
 } from '../lib/myChartsView.js'
 import './style.css'
 import { ChartsStore } from '../shared/chartsStore.js'
-import { readChart } from './readChart.js'
 
 // ===== 入口分派（老 :8-10）=====
 var params = new URLSearchParams(window.location.search);
@@ -32,50 +31,41 @@ function renderEmpty(icon, title, desc, link, btnText) {
 // ============================================================
 // 列表（老 :28-71）
 // ============================================================
-export async function loadList() {
-  setContent('<div class="mc-loading" role="status">加载中…</div>');
+async function loadList() {
   var charts;
-  try {
-    charts = await ChartsStore.getAll();
-    if (!Array.isArray(charts)) throw new Error('Invalid chart list');
-  } catch(e) {
-    renderLoadError(e, loadList);
+  try { charts = await ChartsStore.getAll(); }
+  catch(e) {
+    renderEmpty(e&&e.status===401?'🔒':'⚠️', e&&e.status===401?'登录已过期':'加载失败', e&&e.status===401?'请重新登录后再查看':'请稍后重试或返回首页', e&&e.status===401?'/login/':'/', e&&e.status===401?'重新登录':'返回首页');
     return;
   }
 
-  if (!charts.length) { renderEmpty('📜','还没有命盘','','/charts/?action=create','新建命盘'); return; }
+  if (!charts||!charts.length) { renderEmpty('📜','还没有命盘','添加一份命盘，开始记录你的出生信息','/charts/?action=create','新建命盘'); return; }
 
   setContent(renderListHTML(charts));
-}
-
-function renderLoadError(error, retry, detail = false) {
-  var status = error && error.status;
-  if (status === 401) {
-    renderEmpty('', '登录已过期', '', isAdminView ? '/admin/' : '/login/', '重新登录');
-    return;
-  }
-  var back = isAdminView ? '/admin/' : '/my-charts/';
-  var backLabel = isAdminView ? '返回后台' : '返回列表';
-  var title = detail && status === 404 ? '命盘不存在或已删除'
-    : status === 403 ? '没有查看权限' : '命盘加载失败';
-  setContent('<div class="mc-empty" role="alert"><p class="empty-title">' + title + '</p>'
-    + (!(detail && status === 404) && status !== 403 ? '<button type="button" class="empty-btn" id="mc-retry">重新加载</button>' : '')
-    + '<a href="' + (detail ? back : '/') + '" class="empty-btn">' + (detail ? backLabel : '返回首页') + '</a></div>');
-  var button = document.getElementById('mc-retry');
-  if (button) button.addEventListener('click', retry);
 }
 
 // ============================================================
 // 详情（老 :77-97）
 // ============================================================
-export async function loadDetail(id) {
-  setContent('<div class="mc-loading" role="status">加载中…</div>');
-  try {
-    var chart = await readChart(id, { admin: isAdminView });
-    renderDetail(chart);
-  } catch (error) {
-    renderLoadError(error, function () { loadDetail(id); }, true);
+async function loadDetail(id) {
+  var chart;
+  if (isAdminView) {
+    // 管理员查看：调用 admin API
+    try {
+      var adminToken = localStorage.getItem('sqw_admin_token');
+      var resp = await fetch('/api/admin/chart-detail/' + id, {
+        headers: { 'Authorization': 'Bearer ' + adminToken }
+      });
+      if (resp.ok) chart = await resp.json();
+    } catch(e) {}
+  } else {
+    try { chart = await ChartsStore.get(id); } catch(e) {}
   }
+  if (!chart) {
+    setContent('<div class="mc-loading">命盘不存在或已删除</div><div style="text-align:center;margin-top:-4rem"><a href="/my-charts/" class="mc-empty empty-btn" style="display:inline-block;background:transparent;color:var(--accent);border:1px solid var(--accent)">← 返回列表</a></div>');
+    return;
+  }
+  renderDetail(chart);
 }
 
 // ============================================================
@@ -135,7 +125,6 @@ function renderDetailFallback(chart, meta, err) {
   var el = document.getElementById('baziChart');
   if (!el) return;
   el.innerHTML = renderDetailFallbackHTML(chart, meta, err);
-  el.querySelector('.detail-retry').addEventListener('click', function () { renderDetail(chart); });
   var ai = document.getElementById('baziAi');
   if (ai) ai.innerHTML = '';
   // 其余那块也要清空：退路是「这一次排盘没取到」，若留着上一次的细盘/大运，
@@ -196,7 +185,7 @@ window.closeMenu = function() {
 // 删除（老 :301-305）
 // ============================================================
 window.doDelete = async function(id) {
-  if (!confirm('确定删除这个命盘吗？删除后不可恢复。')) return;
+  if (!confirm('确定删除这个命盘吗？删除后不可恢复 (｡•́︿•̀｡)')) return;
   try { await ChartsStore.remove(id); window.location.href='/my-charts/'; }
   catch(e) { alert('删除失败: '+(e.message||'请稍后重试')); }
 };
@@ -239,7 +228,7 @@ flushSync(function () {
 // 老代码是 IIFE 顶层直接跑；这里改成「mount 之后立刻跑」，时序等价
 // （都在页面可交互之前），而且此时 #mc-content 一定在了（见上面的 flushSync）。
 function initPage() {
-  if (!isLoggedIn() && !isAdminView) { renderEmpty('🔒','登录后查看命盘','','/login/','去登录'); return; }
+  if (!isLoggedIn() && !isAdminView) { renderEmpty('🔒','登录后查看命盘','保存多份出生信息，随时管理','/login/','去登录'); return; }
   if (chartId) { loadDetail(chartId); } else { loadList(); }
 }
 initPage();

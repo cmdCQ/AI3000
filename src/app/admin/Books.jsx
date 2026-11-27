@@ -56,7 +56,7 @@ export default function Books() {
   }
   async function batch() {
     setBatchPending(true);
-    try{await request('/books/ingest-all',{method:'POST'});setBatchOpen(false);message.info('批量入库已开始，可刷新查看书籍状态。')}
+    try{await request('/books/ingest-all',{method:'POST'});setBatchOpen(false);message.info('后台已接受批量入库，请点击刷新查看书籍状态；当前接口不提供任务进度。')}
     catch(e){message.error(e.message)}finally{setBatchPending(false)}
   }
   const columns=[
@@ -99,9 +99,9 @@ export default function Books() {
       </Form>}
     </Drawer>
     <Modal title="删除书籍" open={Boolean(deleting)} onCancel={()=>!deletePending&&setDeleting(null)} onOk={remove} confirmLoading={deletePending} okText="确认删除" cancelText="取消" okButtonProps={{danger:true}}>
-      <p>删除《{deleting?.title}》后不可恢复。外部检索索引可能仍保留该书内容，需另外清理。</p>{deleteError&&<Alert type="error" title={deleteError}/>}</Modal>
+      <p>删除《{deleting?.title}》后不可恢复。本操作不承诺清理外部向量库索引。</p>{deleteError&&<Alert type="error" title={deleteError}/>}</Modal>
     <Modal title="批量入库" open={batchOpen} onCancel={()=>!batchPending&&setBatchOpen(false)} onOk={batch} confirmLoading={batchPending} okText="确认开始" cancelText="取消">
-      <p>将批量处理书籍，处理期间请勿重复启动。完成情况可刷新书籍列表查看。</p>
+      <p>将调用现有后台入库任务。接口仅确认接受，不提供任务进度；请勿重复启动。</p>
     </Modal>
   </>;
 }
