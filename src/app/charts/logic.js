@@ -878,7 +878,7 @@ export function init() {
     results = exact.concat(prefix).concat(contains).slice(0, 30);
 
     if (results.length === 0) {
-      placeSuggestions.innerHTML = '<div class="place-suggest-empty">未找到匹配的地区 (｡•́︿•̀｡)</div>';
+      placeSuggestions.innerHTML = '<div class="place-suggest-empty">未找到该地区</div>';
       placeSuggestions.classList.add('show');
       return;
     }
@@ -966,7 +966,7 @@ export function init() {
 
     // 真太阳时：校验地点
     if (trueSolarTime && (selectedLat === null || selectedLng === null)) {
-      alert('请选择出生地（省份/城市/区县） (｡•́︿•̀｡)');
+      alert('请选择出生地');
       return;
     }
 

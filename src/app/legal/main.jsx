@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { renderMarkdown } from '../shared/uiCommon.js';
 import '../shared/css/tokens.css';
 import './style.css';
-import agreementText from '../../../docs/用户协议.md?raw';
-import privacyText from '../../../docs/隐私政策.md?raw';
-import aiText from '../../../docs/AI使用与风险说明.md?raw';
+import agreementText from './用户协议.md?raw';
+import privacyText from './隐私政策.md?raw';
+import aiText from './AI使用与风险说明.md?raw';
+import { prepareLegalDocument } from './publication.js';
 
 const DOCUMENTS = Object.freeze([
   { id: 'agreement', title: '用户协议', text: agreementText },
@@ -14,11 +15,11 @@ const DOCUMENTS = Object.freeze([
 ]);
 
 function MarkdownDocument({ text }) {
-  const html = useMemo(() => ({ __html: renderMarkdown(text) }), [text]);
+  const html = useMemo(() => ({ __html: renderMarkdown(prepareLegalDocument(text)) }), [text]);
   return <article className="legal-document" dangerouslySetInnerHTML={html} />;
 }
 
-function LegalPage() {
+export function LegalPage() {
   // 初始文档取 URL 的 hash（`/legal/#privacy`、`#ai`）：注册页与登录弹窗的「同意法律文档」
   // 三个链接都带锚点，没有这一段时点「隐私政策」落地看到的仍是用户协议 —— 用户以为点错了。
   const [activeId, setActiveId] = useState(() => {
@@ -41,7 +42,7 @@ function LegalPage() {
   return <main className="legal-page">
     <header className="legal-header">
       <a className="legal-back" href="/">← 返回首页</a>
-      <div><p className="legal-kicker">易三千</p><h1>法律文档</h1></div>
+      <h1>法律文档</h1>
     </header>
     <nav className="legal-tabs" aria-label="法律文档">
       {DOCUMENTS.map(document => <button key={document.id} className={document.id === active.id ? 'active' : ''} type="button" aria-pressed={document.id === active.id} onClick={() => {

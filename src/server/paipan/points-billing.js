@@ -1,21 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
-// 1 积分 = 多少 token。2026-10-20 用户定 5000（原 10000），并改成后台可配置
-// （`app_settings` 表里一行，`auth-server.js` 启动时读、管理员保存后立即生效）。
-// 只影响**换算显示**：账本里存的始终是 token，历史记录不写比例快照，所以改比例后
-// 旧账按新比例折算是**预期行为**（用户 2026-10-20 明确选「全局按比例折算」）。
-let TOKENS_PER_POINT = 5000;
-const TOKENS_PER_POINT_MIN = 1;
-const TOKENS_PER_POINT_MAX = 1000000;
-function setTokensPerPoint(value) {
-  const number = Number(value);
-  if (!Number.isInteger(number) || number < TOKENS_PER_POINT_MIN || number > TOKENS_PER_POINT_MAX) {
-    throw problem(400, `每积分 token 数必须是 ${TOKENS_PER_POINT_MIN}–${TOKENS_PER_POINT_MAX} 的整数`, 'INVALID_TOKENS_PER_POINT');
-  }
-  TOKENS_PER_POINT = number;
-  return TOKENS_PER_POINT;
-}
+// 产品固定计费规则；旧库必须先通过只读发布闸门，避免改变现有永久积分余额。
+const TOKENS_PER_POINT = 5000;
 const TIME_ZONE = 'Asia/Shanghai';
 // 命中缓存的提示 token 只按 1/10 计价（DeepSeek 官方定价：命中价是未命中的 1/10）。
 // 2026-10-21 用户报「token 用量显示有问题」，实测同一段提示第二次请求 5035 个提示 token
@@ -29,17 +16,13 @@ function cacheAdjustedTokens(inputTokens, cachedTokens, outputTokens) {
 }
 // Existing dated usage rows are retained; allowances are evaluated over the current week.
 //
-// 额度定义在**积分**上（普通 10 / 会员 50 / SVIP 不限），token 上限 = 积分 × TOKENS_PER_POINT。
-// 2026-10-21 用户要求「用户额度不要随比例变动啊，一直是一样的」：早先额度直接写成 token
-// （100000 / 500000），比例从 10000 改成 5000 之后，界面上「每周 10 积分」会突然变成 20 ——
-// 那是额度跟着比例跑了。改成以积分为准后，比例只决定「1 积分能换多少 token」，
-// 每周还是 10 / 50 积分。
+// 周额度保持普通 10 / 会员 50 / SVIP 不限。
 const WEEKLY_POINTS = Object.freeze({ 0: 10, 1: 50, 2: null });
 function weeklyTokenLimit(tier) {
   const limit = WEEKLY_POINTS[tier];
   return limit === null || limit === undefined ? null : limit * TOKENS_PER_POINT;
 }
-// 兼容旧名字：仍按当前比例给出 token 上限（有调用方/测试想看 token 数值时用）。
+// 兼容现有调用方的 token 额度接口。
 const WEEKLY_TOKENS = Object.freeze({
   get 0() { return weeklyTokenLimit(0); },
   get 1() { return weeklyTokenLimit(1); },
@@ -103,11 +86,17 @@ function quotaOf(user, used, date, permanent = 0) {
     weeklyUsed: points(tokensUsed), weeklyLimit: WEEKLY_POINTS[tier],
     weeklyRemaining: weeklyRemaining === null ? null : points(weeklyRemaining), weeklyTokensRemaining: weeklyRemaining,
     permanentTokens, permanentPoints: points(permanentTokens), totalAvailablePoints: availableTokens === null ? null : points(availableTokens),
-    totalPointsUsed: points(totalTokensUsed), tokensUsed, tokensLimit, tokensRemaining: availableTokens, totalTokensUsed };
+    tokensUsed, tokensLimit, tokensRemaining: availableTokens, totalTokensUsed };
 }
 
 function createPointsBilling(db) {
   async function initSchema() {
+    // 在任何 DDL 前验证旧比例与历史快照；未知状态交由发布前人工核验，不自动迁移。
+    await assertFixedRateReady();
+    for (const column of ['cached_tokens', 'billable_tokens', 'points']) {
+      const [rows] = await db.query('SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', ['points_usage', column]);
+      if (Number(rows[0]?.n) !== 1) throw problem(503, '历史积分结构待核验，请联系管理员', 'BILLING_HISTORY_MIGRATION_REQUIRED');
+    }
     // No existing business/history tables are changed or cleared here.
     await db.query(`CREATE TABLE IF NOT EXISTS points_daily (
       username varchar(64) NOT NULL, billing_date char(10) NOT NULL,
@@ -119,7 +108,8 @@ function createPointsBilling(db) {
       username varchar(64) NOT NULL, request_id varchar(128) NOT NULL,
       kind varchar(16) NOT NULL, billing_date char(10) NOT NULL,
       input_tokens bigint NOT NULL DEFAULT 0, output_tokens bigint NOT NULL DEFAULT 0,
-      total_tokens bigint NOT NULL, created_at bigint NOT NULL,
+      total_tokens bigint NOT NULL, cached_tokens bigint NOT NULL DEFAULT 0,
+      billable_tokens bigint NOT NULL DEFAULT 0, points decimal(18,4) NOT NULL DEFAULT 0, created_at bigint NOT NULL,
       UNIQUE KEY idx_points_request (username, request_id),
       KEY idx_points_date (billing_date, username)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
@@ -136,38 +126,31 @@ function createPointsBilling(db) {
       created_at bigint NOT NULL,
       KEY idx_tier_ledger_user (username, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
-    // 通用键值设置（目前只存「每积分多少 token」，将来别的后台开关也放这里）。
-    // 用独立表而不是写进代码：改比例不该再发一次版。
+    // 保留旧配置表以执行只读发布核验，不再暴露比例写入口。
     await db.query(`CREATE TABLE IF NOT EXISTS app_settings (
       setting_key varchar(64) NOT NULL PRIMARY KEY,
       setting_value varchar(255) NOT NULL,
       updated_at bigint NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
-    // 缓存折算与「积分落库」两件事需要的三列。老库没有这三列，用 ALTER 补；
-    // 补完必须回填，否则 `SUM(points)`、`SUM(billable_tokens)` 会把历史算成 0。
-    async function ensureColumn(table, column, definition) {
-      const [rows] = await db.query('SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [table, column]);
-      if (Number(rows[0]?.n) > 0) return false;
-      await db.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-      return true;
-    }
-    const addedCached = await ensureColumn('points_usage', 'cached_tokens', 'bigint NOT NULL DEFAULT 0');
-    const addedBillable = await ensureColumn('points_usage', 'billable_tokens', 'bigint NOT NULL DEFAULT 0');
-    const addedPoints = await ensureColumn('points_usage', 'points', 'decimal(18,4) NOT NULL DEFAULT 0');
-    if (addedBillable) {
-      // 老账没有缓存信息，只能按「全部未命中」记 —— 保守方向（宁可少算优惠，也不凭空多发）。
-      await db.query('UPDATE points_usage SET billable_tokens = total_tokens WHERE billable_tokens = 0');
-    }
-    if (addedPoints) {
-      // 历史积分按**回填那一刻**的比例冻结一次；此后改比例不再改写历史。
-      await db.query('UPDATE points_usage SET points = ROUND(total_tokens / ?, 4) WHERE points = 0', [TOKENS_PER_POINT]);
-    }
-    if (addedCached) console.log('[points] points_usage 已补 cached_tokens / billable_tokens / points 三列并回填');
     await db.query(`CREATE TABLE IF NOT EXISTS points_permanent_ledger (
       id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY, username varchar(64) NOT NULL,
       request_id varchar(128) NOT NULL, kind varchar(16) NOT NULL, points_tokens bigint NOT NULL,
       reason varchar(255) NOT NULL, admin_username varchar(64) NOT NULL, created_at bigint NOT NULL,
       UNIQUE KEY idx_permanent_request (username, request_id), KEY idx_permanent_user (username)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
+    await db.query(`CREATE TABLE IF NOT EXISTS gift_codes (
+      id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      code varchar(64) NOT NULL, reward_type varchar(16) NOT NULL,
+      reward_value int NOT NULL DEFAULT 0, redeemed_by varchar(64) NULL,
+      redeemed_at bigint NULL, created_at bigint NOT NULL,
+      UNIQUE KEY idx_gift_code (code), KEY idx_gift_redeemed (redeemed_by)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
+    await db.query(`CREATE TABLE IF NOT EXISTS gift_code_ledger (
+      id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      username varchar(64) NOT NULL, code varchar(64) NOT NULL,
+      reward_type varchar(16) NOT NULL, reward_value int NOT NULL DEFAULT 0,
+      old_tier tinyint NULL, new_tier tinyint NULL, created_at bigint NOT NULL,
+      UNIQUE KEY idx_gift_ledger_code (code), KEY idx_gift_ledger_user (username, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
   }
   async function readUser(username, connection, forUpdate = false) {
@@ -181,7 +164,10 @@ function createPointsBilling(db) {
     const start = weekStartAt(Date.parse(date + 'T00:00:00+08:00'));
     const [weekly] = await connection.query('SELECT COALESCE(SUM(used_tokens),0) AS used_tokens FROM points_daily WHERE username = ? AND billing_date >= ? AND billing_date < DATE_ADD(?, INTERVAL 7 DAY)', [username, start, start]);
     const [permanent] = await connection.query("SELECT COALESCE(SUM(points_tokens),0) AS points_tokens FROM points_permanent_ledger WHERE username = ?", [username]);
-    return quotaOf(user, weekly[0]?.used_tokens ?? 0, date, permanent[0]?.points_tokens ?? 0);
+    const [settled] = await connection.query("SELECT COALESCE(SUM(points),0) AS total_points FROM points_usage WHERE username = ? AND kind = 'charge'", [username]);
+    const totalPointsUsed = Number(settled[0]?.total_points);
+    if (!Number.isFinite(totalPointsUsed) || totalPointsUsed < 0) throw problem(503, '历史积分数据异常', 'INVALID_USAGE');
+    return { ...quotaOf(user, weekly[0]?.used_tokens ?? 0, date, permanent[0]?.points_tokens ?? 0), totalPointsUsed: Number(totalPointsUsed.toFixed(4)) };
   }
   async function getQuota(username, connection = db, date = billingDateAt()) {
     return quotaAt(userValue(username), dateValue(date), connection);
@@ -282,15 +268,10 @@ function createPointsBilling(db) {
     if (typeof reason !== 'string' || !reason.trim() || reason.length > 255) throw problem(400, '请填写积分原因', 'INVALID_REASON');
     const text = String(grantPoints);
     if (!/^\d+(?:\.\d{1,4})?$/.test(text) || Number(text) <= 0) throw problem(400, '永久积分必须为正数', 'INVALID_POINTS');
-    const [whole, fraction = ''] = text.split('.');
-    // 与 `points()` 用同一个比例：改比例时这里必须跟着变，否则「加 0.5 分」会按另一个
-    // 比例记进账本，账面永远对不上。`whole`/`fraction` 只用来校验格式（最多 4 位小数），
-    // 换算走 Number —— 精度上限有 `Number.isSafeInteger` 兜着。
+    // 保留既有整数 token 精度与四位小数输入契约。
     const tokens = Math.round(Number(text) * TOKENS_PER_POINT);
     if (!Number.isSafeInteger(tokens) || tokens > Number.MAX_SAFE_INTEGER) throw problem(400, '积分超出有效范围', 'INVALID_POINTS');
     if (tokens <= 0) {
-      // 比例可调（后台「系统设置」），所以最小可发放额随比例变：说清楚，别让人对着
-      // 「积分超出有效范围」猜。
       throw problem(400, `至少 ${(1 / TOKENS_PER_POINT).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')} 积分（折合 1 token）`, 'INVALID_POINTS');
     }
     return withUserLock(username, (conn) => transaction(conn, async connection => {
@@ -307,30 +288,41 @@ function createPointsBilling(db) {
       return { ...await quotaAt(username, billingDateAt(), connection), granted: true, replayed: false, pointsGranted: points(tokens) };
     }));
   }
-  /** 读一个设置项；没有或读不出来时返回 `fallback`（不抛错，避免设置读失败把账务带崩）。 */
-  async function getSetting(key, fallback = null) {
-    const [rows] = await db.query('SELECT setting_value FROM app_settings WHERE setting_key = ?', [key]);
-    return rows.length ? rows[0].setting_value : fallback;
+  async function redeemGiftCode(username, code) {
+    userValue(username);
+    if (typeof code !== 'string' || !/^[A-Z0-9-]{8,64}$/.test(code.trim().toUpperCase())) throw problem(400, '礼包码格式不正确', 'INVALID_GIFT_CODE');
+    return transaction(null, async connection => {
+      const [rows] = await connection.query('SELECT * FROM gift_codes WHERE code = ? FOR UPDATE', [code.trim().toUpperCase()]);
+      if (!rows.length) throw problem(404, '礼包码不存在或已失效', 'GIFT_CODE_NOT_FOUND');
+      const gift = rows[0];
+      if (gift.redeemed_by) throw problem(409, '礼包码已被兑换', 'GIFT_CODE_USED');
+      const now = Date.now();
+      let oldTier = null, newTier = null;
+      if (gift.reward_type === 'svip' || gift.reward_type === 'member') {
+        const tier = gift.reward_type === 'svip' ? 2 : 1;
+        const [users] = await connection.query('SELECT tier FROM users WHERE username = ? FOR UPDATE', [username]);
+        if (!users.length) throw problem(404, '用户不存在', 'USER_NOT_FOUND');
+        oldTier = Number(users[0].tier) || 0; newTier = tier;
+        if (oldTier >= tier) throw problem(409, '无需兑换此礼包码', 'GIFT_CODE_NOT_NEEDED');
+        const [updated] = await connection.query('UPDATE users SET tier = ? WHERE username = ?', [tier, username]);
+        if (updated.affectedRows !== 1) throw problem(404, '用户不存在', 'USER_NOT_FOUND');
+        await connection.query('INSERT INTO user_tier_ledger (username,old_tier,new_tier,reason,admin_username,created_at) VALUES (?,?,?,?,?,?)', [username, oldTier, tier, '礼包码兑换：' + gift.code, 'gift-code', now]);
+      } else if (gift.reward_type === 'points') {
+        const tokens = gift.reward_value * TOKENS_PER_POINT;
+        await connection.query('INSERT INTO points_permanent_ledger (username,request_id,kind,points_tokens,reason,admin_username,created_at) VALUES (?,?,?,?,?,?,?)', [username, 'gift:' + gift.code, 'grant', tokens, '礼包码兑换：' + gift.code, 'gift-code', now]);
+      } else throw problem(503, '礼包码奖励类型无效', 'INVALID_GIFT_REWARD');
+      await connection.query('INSERT INTO gift_code_ledger (username,code,reward_type,reward_value,old_tier,new_tier,created_at) VALUES (?,?,?,?,?,?,?)', [username, gift.code, gift.reward_type, gift.reward_value, oldTier, newTier, now]);
+      await connection.query('UPDATE gift_codes SET redeemed_by = ?, redeemed_at = ? WHERE id = ?', [username, now, gift.id]);
+      return { ok: true, rewardType: gift.reward_type, rewardValue: gift.reward_value, quota: await quotaAt(username, billingDateAt(), connection) };
+    });
   }
-  async function setSetting(key, value) {
-    await db.query('INSERT INTO app_settings (setting_key,setting_value,updated_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)',
-      [key, String(value), Date.now()]);
-  }
-  /** 启动时把「每积分 token 数」从库里读进内存；库里没有就写一行默认值。 */
-  async function loadTokensPerPointSetting() {
-    const stored = await getSetting('tokens_per_point');
-    if (stored == null) {
-      await setSetting('tokens_per_point', TOKENS_PER_POINT);
-      return TOKENS_PER_POINT;
+
+  async function assertFixedRateReady() {
+    const [rows] = await db.query('SELECT setting_value FROM app_settings WHERE setting_key = ?', ['tokens_per_point']);
+    // 不写默认值、不修复旧配置；直接改旧分母会改变以 token 储存的永久余额。
+    if (rows.length !== 1 || !/^5000$/.test(String(rows[0].setting_value))) {
+      throw problem(503, '积分配置待核验，请联系管理员', 'BILLING_RATE_MIGRATION_REQUIRED');
     }
-    const number = Number(stored);
-    if (!Number.isInteger(number) || number < TOKENS_PER_POINT_MIN || number > TOKENS_PER_POINT_MAX) {
-      // 库里的值坏了不要沿用：退回默认值并修回库里，否则整站计价挂掉。
-      console.error('[points] app_settings.tokens_per_point 非法，退回默认值', stored);
-      await setSetting('tokens_per_point', TOKENS_PER_POINT);
-      return TOKENS_PER_POINT;
-    }
-    TOKENS_PER_POINT = number;
     return TOKENS_PER_POINT;
   }
 
@@ -359,14 +351,13 @@ function createPointsBilling(db) {
     };
   }
   return {
-    initSchema, getQuota, charge, grantPermanentPoints, withUserLock, getAdminUsage, lockName,
-    getSetting, setSetting, loadTokensPerPointSetting,
+    initSchema, getQuota, charge, grantPermanentPoints, redeemGiftCode, withUserLock, getAdminUsage, lockName,
+    assertFixedRateReady,
   };
 }
 
 module.exports = {
-  createPointsBilling, billingDateAt, weekStartAt, lockName, setTokensPerPoint,
+  createPointsBilling, billingDateAt, weekStartAt, lockName,
   cacheAdjustedTokens, CACHE_HIT_WEIGHT,
-  get TOKENS_PER_POINT() { return TOKENS_PER_POINT; },
-  TOKENS_PER_POINT_MIN, TOKENS_PER_POINT_MAX, TIME_ZONE, WEEKLY_POINTS, WEEKLY_TOKENS, weeklyTokenLimit,
+  TOKENS_PER_POINT, TIME_ZONE, WEEKLY_POINTS, WEEKLY_TOKENS, weeklyTokenLimit,
 };

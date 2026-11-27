@@ -355,7 +355,7 @@ export function buildQiguaRequest() {
     // 字符**数，与后端一致（「　日　」算一个字）。
     var nChar = Array.from(txt).filter(function (c) { return !/\s/.test(c); }).length;
     if (nChar === 1) {
-      return { ok: false, msg: '古法一字占要按楷书分左右笔画取卦，本版还没做，请输入两个字以上（也可以改用数字或时间起卦）' };
+      return { ok: false, msg: '请输入至少 2 个字，或选择数字起卦。' };
     }
     body.text = txt;
   } else if (state.currentMethod === 'auto') {
@@ -441,25 +441,22 @@ export function renderMethodParams() {
       // 报数 10 / 16 根本打不出来。现在「386」仍按三个数字读（与原来一致），
       // 若用空格等分隔符写「10 8 6」则按三个**数**读。
       h += '<div style="margin-top:0.6rem">'+
-          '<div class="num-input-row"><input type="text" id="numberInput" placeholder="输入一个三位的数字" inputmode="numeric" style="flex:1;text-align:center"><label class="cb-inline"><input type="checkbox" id="numberAddShichen" checked> 动爻加时辰</label></div>'+
-          // §5.1（用户 2026-10-17）：原提示写「报的数都是 1 以上的正整数：0 不在先天卦数里
-          //   （八卦对应 1-8）」，而 placeholder 示例却是两位数 `10 8 6` —— 自己跟自己打架。
-          //   实测两边只有**文案**错：`parseReportNumbers` 与后端 `qiguaNumbers()` 都只要求
-          //   正整数、不设上限，`10 8 6` / `16 8 6` 一直都能出盘。按计划「不许两边都改」，
-          //   这里只把「两位数可以填、取的是除以 8 的余数」说明白，校验一个字没动。
-          '<div class="algo-text">起卦算法（古法）：第1个数 ÷8 得余数为上卦，第2个数 ÷8 得余数为下卦，三个数之和 ÷6 得余数为动爻。\n报数填 0 以上的整数就行：两位数、三位数都可以，取的是除以 8 的余数（例：10 ÷ 8 余 2 取兑，16 ÷ 8 余 8 取坤）。\n0 也可以报：0 按余数为 0 算，上、下卦都取 8（坤）。</div>'+
+          '<div class="num-input-row"><input type="text" id="numberInput" placeholder="如：10 20 30" aria-label="起卦数字" aria-describedby="reportNumberHint" inputmode="numeric" style="flex:1;text-align:center"><label class="cb-inline"><input type="checkbox" id="numberAddShichen" checked> 动爻加时辰</label></div>'+
+          '<div id="reportNumberHint" class="algo-text">三个非负整数，用空格分隔；例如 10 20 30。也可输入 386，按 3、8、6 取数。</div>'+
+          '<div class="algo-text">第 1 个数除以 8 取上卦，第 2 个数除以 8 取下卦，三数之和除以 6 取动爻；余数为 0 时分别取 8、8、6。</div>'+
           '</div>';
       break;
     case 'character':
       h += '<div style="margin-top:0.6rem">'+
-          '<div class="num-input-row"><input type="text" id="charInput" placeholder="输入想占的字或一句话" style="flex:1"></div>'+
+          '<div class="num-input-row"><input type="text" id="charInput" placeholder="如：春风" aria-label="起卦文字" aria-describedby="characterHint" style="flex:1"></div>'+
+          '<div id="characterHint" class="algo-text">至少 2 个字（不计空白）。</div>'+
           '<div class="algo-text">起卦算法（依《梅花易数·字占》原文）：\n'+
           '两个字、三个字按笔画取数（笔画取自内置常用字表，表外字会提示改用别法）；\n'+
           '四个字以上不必数笔画，改按读音取数 —— 平声1、上声2、去声3、古入声字4；\n'+
           '十一个字以上连读音也不用，只按字数，每字算 1。\n'+
           '前一半之和 ÷8 得上卦，后一半之和 ÷8 得下卦，全部之和 ÷6 得动爻（余数为 0 时取 8、8、6）。\n'+
           '读音以今天的普通话为准、古入声字另外单算（多音字只要有入声读法就按入声算 —— 这一条是本版的约定，原文没规定）；每个字取几、依据是什么，明细里逐字列出。\n'+
-          '古法一字占要按楷书拆左右笔画，本版未做 —— 请输入两个字以上（也可以改用数字或时间起卦）。</div>'+
+          '单字暂不适用，请输入至少 2 个字。</div>'+
           '</div>';
       break;
     case 'auto':
@@ -467,6 +464,15 @@ export function renderMethodParams() {
       break;
   }
   container.innerHTML = h;
+  // 输入限制常驻，推导按需查看；不改变取数或动爻算法。
+  container.querySelectorAll('.algo-text').forEach(function (rule) {
+    if (rule.id) return;
+    var details = document.createElement('details');
+    var summary = document.createElement('summary');
+    summary.textContent = '起卦规则';
+    rule.before(details);
+    details.append(summary, rule);
+  });
 }
 
 export function fillManualSelects() {

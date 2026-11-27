@@ -33,6 +33,37 @@ html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--te
 .points-help summary { min-height: 52px; display: flex; align-items: center; cursor: pointer; color: var(--text); font-size: .85rem; font-weight: 500; }
 .points-help p { margin: 0 0 1rem; color: var(--text-dim); font-size: .8rem; line-height: 1.7; }
 .points-help strong { color: var(--gold); font-weight: 600; }
+.gift-code-overlay { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; padding: 1.2rem; background: rgb(0 0 0 / .2); -webkit-backdrop-filter: blur(4px); }
+.gift-code-overlay.open { display: flex; animation: giftOverlayIn .35s; }
+.gift-code-modal { display: flex; flex-direction: column; width: 100%; max-width: 400px; max-height: min(62vh, 34rem); overflow: auto; border-radius: var(--radius-md); background: var(--bg-card); box-shadow: 0 16px 48px rgb(0 0 0 / .18); animation: giftModalSpring .5s cubic-bezier(.22, .61, .36, 1); }
+@keyframes giftOverlayIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes giftModalSpring {
+  from { opacity: 0; transform: translateY(40px) scale(.9); }
+  50% { opacity: 1; transform: translateY(-6px) scale(1.015); }
+  75% { transform: translateY(2px) scale(.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.gift-code-modal-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: .8rem 1rem; border-bottom: 1px solid var(--border); }
+.gift-code-modal-title { display: inline-flex; align-items: center; gap: .5rem; color: var(--text); font: 500 .88rem var(--serif); letter-spacing: .12em; }
+.gift-code-modal-title::before { content: ''; width: 3px; height: .82em; border-radius: 2px; background: var(--accent); }
+.gift-code-modal-close { padding: .25rem .45rem; border: 0; border-radius: 6px; background: none; color: var(--text-muted); font: 1.1rem/1 var(--sans); cursor: pointer; }
+.gift-code-modal-body { padding: 1rem; overflow-wrap: anywhere; }
+.gift-code-modal-body p { margin: 0 0 1rem; color: var(--text-dim); font-size: .8rem; line-height: 1.6; }
+.gift-code-modal-body label { display: block; margin-bottom: .4rem; color: var(--text-dim); font-size: .8rem; }
+.gift-code-modal-body input { display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; padding: .6rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: inherit; }
+.gift-code-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+.gift-code-actions button { min-height: 44px; padding: .5rem 1rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
+.gift-code-actions .gift-code-submit { border-color: var(--accent); background: var(--accent); color: white; }
+.gift-code-actions button:disabled, .gift-code-modal-close:disabled { opacity: .6; cursor: not-allowed; }
+/* The later shipped message rule wins at .7rem; retain its effective spacing. */
+.gift-code-message { margin-top: .7rem; color: var(--gold); font-size: .8rem; line-height: 1.5; }
+@media (max-width: 480px) {
+  .gift-code-overlay { align-items: flex-end; padding: .75rem; }
+  .gift-code-modal { max-width: none; max-height: calc(100dvh - 1.5rem); border-radius: var(--radius-md) var(--radius-md) .75rem .75rem; }
+  .gift-code-modal-body { min-width: 0; }
+  .gift-code-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .gift-code-actions button { width: 100%; }
+}
 .account-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 52px; padding: .85rem 1rem; border: 0; border-radius: inherit; color: var(--text); background: none; font: inherit; font-size: .85rem; text-align: left; cursor: pointer; }
 .account-row:hover { background: var(--bg-hover); }
 .account-row { text-decoration: none; }

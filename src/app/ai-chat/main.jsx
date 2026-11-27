@@ -1,3 +1,4 @@
+import { aiRequestFailureMessage } from '../shared/aiPanel.js';
 
 import '../shared/authModalStyles.js';
 import { handleApiUnauthorized } from '../shared/auth.js';// AI 对话页 —— 忠实搬运自 src/web/js/page-ai-chat.js（1264 行）+ src/web/ai-chat/index.html。
@@ -242,7 +243,9 @@ async function sendMessage() {
 
     currentXHR = streamChat({
       body: reqBody,
-      onChunk: function (fullText) { updateStreamText(fullText); },
+      onChunk: function (fullText) {
+        if (currentXHR && currentXHR.status >= 200 && currentXHR.status < 300) updateStreamText(fullText);
+      },
       onLoadEnd: function (xhr, fullText) {
         isSending = false;
         document.getElementById('sendBtn').disabled = false;
@@ -256,6 +259,12 @@ async function sendMessage() {
         // ⚠ 借老全局（src/web/js/auth.js:50 挂的），与 openAuthModal 同一条死期：阶段 4。
         var streamEl401 = document.querySelector('.msg-ai.streaming');
         if (window.handleApiUnauthorized(xhr, streamEl401)) return;
+        if (xhr.status < 200 || xhr.status >= 300 || !fullText) {
+          if (streamEl401) streamEl401.remove();
+          showError(aiRequestFailureMessage(xhr));
+          return;
+        }
+
 
         if (fullText) {
           // 提取 token 信息
@@ -290,7 +299,7 @@ async function sendMessage() {
         currentXHR = null;
         var loading = document.getElementById('aiLoading');
         if (loading) loading.remove();
-        showError('连接失败，请重试');
+        showError('回答未完成。请先重新加载对话记录，确认保存结果和积分消耗。');
       },
     });
 
@@ -299,7 +308,8 @@ async function sendMessage() {
     document.getElementById('sendBtn').disabled = false;
     var loading = document.getElementById('aiLoading');
     if (loading) loading.remove();
-    showError('发送失败：' + e.message);
+    console.error('[ai-chat]', e);
+    showError('消息发送未完成，请重新加载对话记录核对。');
   }
 }
 
@@ -376,7 +386,7 @@ async function sendCard(type, record) {
     cardDiv.innerHTML = renderCard('chart', record, '', true);
     area.appendChild(cardDiv);
     scrollToBottom();
-    if (typeof showErrorToast === 'function') showErrorToast('📤 命盘已分享到对话');
+    if (typeof showErrorToast === 'function') showErrorToast('命盘已添加到对话');
     return;
   }
 
@@ -461,7 +471,7 @@ function renderPendingCard() {
   var label = type === 'mhys' ? '梅花易数' : '六爻';
   var summary = getCardSummary(type, cardData);
 
-  content.innerHTML = '<div class="pcard-label">📤 待发送 · ' + icon + ' ' + label + '</div>' +
+  content.innerHTML = '<div class="pcard-label">待发送卦例 · ' + icon + ' ' + label + '</div>' +
     '<div class="pcard-title">' + escHtml(cardData.topic || '未命名') + '</div>' +
     '<div class="pcard-meta">' + escHtml(summary.time || '') + (summary.time && summary.essence ? ' · ' : '') + escHtml(summary.essence || '') + '</div>';
 
@@ -683,15 +693,32 @@ function loadPickerData(type) {
 }
 
 // ===== 清空历史 =====
-function clearHistory() {
+async function clearHistory() {
   if (allMessages.length === 0) return;
-  if (!confirm('确定清空所有对话历史？')) return;
+  if (isSending) { showError('请先停止生成，再清空记录。'); return; }
+  if (!confirm('清空对话记录？\n将删除当前账号的全部 AI 对话记录，清空后不可恢复。卦例和八字咨询记录不受影响。')) return;
+  var clearBtn = document.getElementById('clearBtn');
+  clearBtn.disabled = true;
+  isSending = true;
+  document.getElementById('sendBtn').disabled = true;
+  try {
+    var response = await fetch('/api/chat/history', { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + getToken() } });
+    if (!response.ok) {
+      showError(response.status === 401 ? '请先登录，再清空对话记录。' : '清空失败，当前对话仍保留。');
+      return;
+    }
+  } catch (e) { showError('清空结果未确认，请重新加载对话记录核对。'); return; }
+  finally {
+    clearBtn.disabled = false;
+    isSending = false;
+    document.getElementById('sendBtn').disabled = false;
+  }
   // 中断正在进行的请求
   if (currentXHR) { currentXHR.abort(); currentXHR = null; }
   isSending = false;
   document.getElementById('sendBtn').disabled = false;
   document.getElementById('stopBtn').classList.remove('visible');
-  // 立即清空前端界面，不等后端响应
+  // 服务端确认删除后再清空当前界面。
   allMessages = [];
   var area = document.getElementById('msgsArea');
   var empty = document.getElementById('emptyState');
@@ -699,11 +726,6 @@ function clearHistory() {
   area.querySelectorAll(':scope > .msg, :scope > .msg-card, :scope > .msg-token').forEach(function(el) { el.remove(); });
   if (empty) { empty.style.display = 'block'; }
   scrollToBottom();
-  // 后端异步清空
-  fetch('/api/chat/history', {
-    method: 'DELETE',
-    headers: { 'Authorization': 'Bearer ' + getToken() }
-  }).catch(function(){});
   // 重置流式渲染状态
   streamFirstRender = true;
   if (streamRenderTimer) { clearTimeout(streamRenderTimer); streamRenderTimer = null; }
@@ -830,12 +852,16 @@ function sendDivinationCard(cardData, userText) {
   area.appendChild(loadingDiv);
   scrollToBottom();
 
-  streamChat({
+  currentXHR = streamChat({
     body: { message: userText || '', cardType: 'mhys', cardData: cardData },
-    onChunk: function (fullText) { updateStreamText(fullText); },
+    onChunk: function (fullText) {
+        if (currentXHR && currentXHR.status >= 200 && currentXHR.status < 300) updateStreamText(fullText);
+      },
     onLoadEnd: function (xhr, fullText) {
       isSending = false;
       document.getElementById('sendBtn').disabled = false;
+      document.getElementById('stopBtn').classList.remove('visible');
+      currentXHR = null;
       var loading = document.getElementById('aiLoading');
       if (loading) loading.remove();
 
@@ -843,6 +869,12 @@ function sendDivinationCard(cardData, userText) {
       // ⚠ 借老全局（src/web/js/auth.js:50 挂的），与 openAuthModal 同一条死期：阶段 4。
       var streamEl401 = document.querySelector('.msg-ai.streaming');
       if (window.handleApiUnauthorized(xhr, streamEl401)) return;
+
+        if (xhr.status < 200 || xhr.status >= 300 || !fullText) {
+          if (streamEl401) streamEl401.remove();
+          showError(aiRequestFailureMessage(xhr));
+          return;
+        }
 
       if (fullText) {
         var sp = splitPoints(fullText);
@@ -972,7 +1004,7 @@ function AiChatPage() {
         <div className="chat-topbar">
           <button className="back-btn" id="backBtn" onClick={handleBack}>←</button>
           <span className="title">AI 对话</span>
-          <button className="clear-btn" id="clearBtn" onClick={clearHistory}>清空</button>
+          <button className="clear-btn" id="clearBtn" onClick={clearHistory}>清空记录</button>
         </div>
 
         {/* Messages */}
@@ -980,7 +1012,6 @@ function AiChatPage() {
           <div className="msgs-empty" id="emptyState">
             <div className="empty-icon">💬</div>
             <div className="empty-title">开始对话</div>
-            <div className="empty-desc">可以直接提问命理问题<br />或点击下方「分享排盘」发送排盘记录</div>
           </div>
         </div>
 
@@ -993,7 +1024,7 @@ function AiChatPage() {
         {/* Input Area */}
         <div className="input-area">
           <div className="input-share-bar">
-            <button className="input-share-btn" onClick={openSharePicker}><span className="share-icon">📤</span> 分享排盘</button>
+            <button className="input-share-btn" onClick={openSharePicker}><span className="share-icon">📤</span> 添加卦例</button>
           </div>
           <div className="input-row">
             <textarea
@@ -1012,7 +1043,7 @@ function AiChatPage() {
       <div className="picker-overlay" id="pickerOverlay" onClick={closeSharePicker}></div>
       <div className="picker-panel" id="pickerPanel">
         <div className="picker-hdr">
-          <span>📤 分享到对话</span>
+          <span>选择卦例</span>
           <button className="picker-close" onClick={closeSharePicker}>✕</button>
         </div>
         <div className="picker-tabs">

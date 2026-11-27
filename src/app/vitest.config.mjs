@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config'
 // `@playwright/test` 的 test 上下文而报一堆莫名其妙的错）。
 export default defineConfig({
   test: {
-    include: ['tests/**/*.test.mjs'],
+    include: ['tests/**/*.test.mjs', 'my/**/*.test.mjs', 'admin/**/*.test.mjs'],
     environment: 'node',
   },
 })

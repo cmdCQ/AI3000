@@ -10,14 +10,6 @@
  * §4.9 的规矩是"照搬、没修、注释标死、等拍板"，所以这里用一张 `colors` 状态表
  * 逐字复刻那套补丁逻辑：**click 不动颜色，只有 enter/leave 动，且只动非 active 的**。
  *
- * ── 第二处照搬的老缺陷：未登录时的「去登录」是死按钮 ─────────────────────
- * 老 HTML 第 116 行写的是 `onclick="openAuthModal(\'login\')"`：
- *   ① `\'` 在 HTML 属性里不是转义，浏览器拿到的源码是 `openAuthModal(\'login\')` —— 语法错；
- *   ② 这一页**没引** `/js/auth.js`，所以 `openAuthModal` 本来也不存在。
- * 两个原因叠加，线上点它没有任何反应（实测）。
- * 这里照搬"没反应"，**没有**顺手引 auth.js 修好它 —— 那会改变用户可见行为，
- * 属产品决定，已记入计划 §4.9 待拍板。
- * `tests/suggestion.spec.mjs` 里有一条判据专门锁住它：谁修好了，那条会红。
  */
 
 import '../shared/authModalStyles.js';
@@ -151,13 +143,12 @@ export default function App() {
         <a href="/" className="sg-back">
           ← 返回首页
         </a>
-        <div className="sg-title">我们需要你宝贵的建议</div>
-        <div className="sg-sub">你的每一条反馈，都在帮我们变得更好</div>
+        <div className="sg-title">意见反馈</div>
       </div>
 
       <div id="sgForm" style={formDisplay}>
         <div className="sg-ratings-card">
-          <div className="sg-card-title">给各个维度打个分吧</div>
+          <div className="sg-card-title">评分（选填）</div>
           {RATING_KEYS.map((name) => (
             <RatingRow
               key={name}
@@ -190,7 +181,7 @@ export default function App() {
         </div>
 
         <button className="sg-submit" id="sgSubmitBtn" onClick={handleSubmit} disabled={submitting}>
-          {submitting ? '提交中…' : '提交建议 ✦'}
+          {submitting ? '提交中…' : '提交反馈'}
         </button>
         <div className="sg-hint">你的信息仅管理员可见</div>
       </div>
@@ -202,21 +193,14 @@ export default function App() {
         style={token ? undefined : { display: 'block' }}
       >
         <div className="cg-icon">🔒</div>
-        <div className="cg-title">登录后提交建议</div>
-        <div className="cg-desc">登录后才可以提交建议，让我知道你是谁</div>
-        {/* ★ 死按钮：照搬老行为（点了没反应），原因见文件头注释。
-            老写法是 onclick="openAuthModal(\'login\')" + 没引 auth.js。
-            真修需要引 /js/auth.js 并调 openAuthModal('login')，属产品决定。 */}
-        <a href="javascript:void(0)" className="cg-btn">
-          去登录
-        </a>
+        <div className="cg-title">登录后提交反馈</div>
+        <a href="/login/" className="cg-btn">登录</a>
       </div>
 
       {/* 老 `:82`：成功后 display 成 block（CSS 里默认 none） */}
       <div className="sg-success" id="sgSuccess" style={done ? { display: 'block' } : undefined}>
         <div className="sg-success-icon">✓</div>
-        <div className="sg-success-title">感谢你的建议</div>
-        <div className="sg-success-desc">每一条反馈都会被认真对待</div>
+        <div className="sg-success-title">反馈已提交</div>
       </div>
     </div>
   )

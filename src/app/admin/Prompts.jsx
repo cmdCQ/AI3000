@@ -135,16 +135,16 @@ export default function Prompts() {
   if (resource.error) return <Card><Typography.Paragraph type="danger">{resource.error}</Typography.Paragraph><Button onClick={load}>重试</Button></Card>;
 
   return <>
-    <div className="page-title"><div><Typography.Title level={3}>Prompt管理</Typography.Title><Typography.Text type="secondary">易三千管理后台</Typography.Text></div>{dirty && <Tag color="orange">有未保存修改</Tag>}</div>
+    <div className="page-title"><div><Typography.Title level={3}>Prompt管理</Typography.Title></div>{dirty && <Tag color="orange">有未保存修改</Tag>}</div>
     <Card loading={resource.loading} title="Prompt模板">
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <Select virtual={false} aria-label="选择 Prompt 模板" value={selectedKey || undefined} onChange={setSelectedKey} placeholder="请选择模板" style={{ width: '100%' }} options={groups.map(group => ({ label: group.label, options: resource.rows.filter(row => row.key.startsWith(`${group.prefix}_`)).map(row => ({ value: row.key, label: rowLabel(row.key) })) })).filter(group => group.options.length)} />
         {selected && <>
           <Space wrap><Typography.Text strong>{rowLabel(selected.key)}</Typography.Text><Tag color={selected.isCustom ? 'blue' : 'default'}>{selected.isCustom ? '已自定义' : '默认模板'}</Tag>{dirtyKeys.includes(selected.key) && <Tag color="orange">未保存</Tag>}</Space>
           <Input.TextArea aria-label="Prompt内容" rows={selected.key.endsWith('_prompt') ? 14 : 8} value={value} disabled={Boolean(saving[selected.key])} onChange={event => updateDraft(event.target.value)} />
-          <Typography.Text type="secondary">{promptVarHints[selected.key.startsWith('mhys') ? 'mhys' : 'liuyao']}</Typography.Text>
+          <details><summary>模板变量说明</summary><Typography.Text type="secondary">{promptVarHints[selected.key.startsWith('mhys') ? 'mhys' : 'liuyao']}</Typography.Text></details>
           <Space>
-            <Button aria-label="保存" type="primary" icon={<SaveOutlined />} loading={Boolean(saving[selected.key])} disabled={!dirtyKeys.includes(selected.key)} onClick={() => save(selected)}>保存</Button>
+            <Button aria-label="保存模板" type="primary" icon={<SaveOutlined />} loading={Boolean(saving[selected.key])} disabled={!dirtyKeys.includes(selected.key)} onClick={() => save(selected)}>保存模板</Button>
             {selected.isCustom && <Button aria-label="恢复默认" danger icon={<DeleteOutlined />} loading={Boolean(saving[selected.key])} onClick={() => reset(selected)}>恢复默认</Button>}
           </Space>
         </>}

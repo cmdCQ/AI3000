@@ -88,7 +88,7 @@ export function RecordsHistoryPage({
     <header className="float-menu" id="floatMenu">
       <div className="fm-top"><div className="fm-left"><a className="fm-back" href={backHref}>← 返回</a><h1 className="fm-title">{title}</h1></div>
         <button id="manageBtn" className={`fm-btn manage-btn${manage ? ' active' : ''}`} disabled={!ready || deleting || moreLoading} onClick={() => { setManage(!manage); setSelected(new Set()); setError(''); }}>{manage ? '完成' : '管理'}</button></div>
-      <div className="fm-search"><input id="searchInput" type="search" aria-label={nextBefore != null ? '搜索已加载记录' : '搜索记录'} placeholder={nextBefore != null ? '搜索已加载记录…' : searchPlaceholder} value={query} disabled={!ready || deleting} onChange={event => setQuery(event.target.value)} />
+      <div className="fm-search"><input id="searchInput" type="search" aria-label={nextBefore != null ? '搜索已加载记录' : searchPlaceholder.replace(/[.…]+$/, '')} placeholder={nextBefore != null ? '搜索已加载记录…' : searchPlaceholder} value={query} disabled={!ready || deleting} onChange={event => setQuery(event.target.value)} />
         {query && <button id="searchClear" className="fm-search-clear" aria-label="清空搜索" disabled={deleting} onClick={() => setQuery('')}>✕</button>}</div>
       {manage && <div className="fm-actions show" id="fmActions"><label className="fm-select-all"><input ref={selectAll} type="checkbox" checked={allSelected} disabled={deleting || !filtered.length} onChange={() => setSelected(prev => { const next = new Set(prev); filtered.forEach(row => allSelected ? next.delete(row.id) : next.add(row.id)); return next; })} />全选</label>
         <span id="selectedCount" aria-live="polite">已选 {selected.size}</span><button id="deleteSelectedBtn" className="fm-delete-selected" disabled={!selected.size || deleting} onClick={removeSelected}>{deleting ? '删除中…' : '删除选中'}</button></div>}
@@ -97,7 +97,7 @@ export function RecordsHistoryPage({
       {ready && children}
       <div id="contentArea" aria-busy={phase === 'loading' || deleting}>
         {phase === 'loading' && <div className="load-state" role="status"><div className="spinner" />加载中...</div>}
-        {(phase === 'guest' || phase === 'unauthorized') && <div className="empty-state"><div className="empty-icon" aria-hidden="true">👤</div><p>{phase === 'unauthorized' ? '登录已失效，请重新登录' : loginTitle}</p><p className="state-description">{loginDescription}</p><button className="guest-btn primary" onClick={() => openAuthModal('login')}>去登录</button></div>}
+        {(phase === 'guest' || phase === 'unauthorized') && <div className="empty-state"><div className="empty-icon" aria-hidden="true">👤</div><p>{phase === 'unauthorized' ? '登录已失效，请重新登录' : loginTitle}</p>{loginDescription && <p className="state-description">{loginDescription}</p>}<button className="guest-btn primary" onClick={() => openAuthModal('login')}>去登录</button></div>}
         {phase === 'error' && <div className="empty-state" role="alert"><p>{error}</p><button className="fm-btn retry-btn" onClick={() => setRevision(v => v + 1)}>重试</button></div>}
         {ready && <>
           {error && <p className="records-error" role="alert">{error}</p>}

@@ -36,7 +36,7 @@ export function createDivinationRecords(kind) {
       if (!Array.isArray(records)) throw new Error('记录数据格式错误');
       return [...records].sort((a, b) => timestamp(b) - timestamp(a)).map(record => ({
         id: String(record.id), title: record.topic || '(无事项)',
-        meta: [METHOD_NAMES[record.method] || record.method, recordTime(record)].filter(Boolean).join(' · '),
+        meta: [record.method === 'character' ? '文字起卦' : (METHOD_NAMES[record.method] || record.method), recordTime(record)].filter(Boolean).join(' · '),
         href: `/${kind}/result.html?id=${encodeURIComponent(record.id)}`,
         icon: EMOJI_MAP[record.method] || '☯',
       }));

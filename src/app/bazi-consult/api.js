@@ -36,7 +36,7 @@ function parseEvent(chunk) {
   }
   if (!data.length) return null
   try { return { event, data: JSON.parse(data.join('\n')) } }
-  catch { throw new Error('服务返回了无法解析的流式事件') }
+  catch { throw Object.assign(new Error('回答加载失败。请先到咨询记录确认保存结果和积分消耗。'), { cause: 'invalid_stream_event' }) }
 }
 export async function* sendConsultation(input, signal) {
   const response = await fetch('/api/bazi/consultations/send', {
@@ -45,7 +45,7 @@ export async function* sendConsultation(input, signal) {
     body: JSON.stringify(input), signal,
   })
   if (!response.ok) { await json(response); return }
-  if (!response.body) throw new Error('服务未返回流式内容')
+  if (!response.body) throw new Error('回答加载失败。请先到咨询记录确认保存结果和积分消耗。')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = '', sawDone = false
@@ -63,8 +63,8 @@ export async function* sendConsultation(input, signal) {
       }
       if (done) break
     }
-    if (buffer.trim()) throw new Error('流式响应未完整结束')
-    if (!sawDone) throw new Error('回答未完成：服务未返回结束状态')
+    if (buffer.trim()) throw new Error('回答加载失败。请先到咨询记录确认保存结果和积分消耗。')
+    if (!sawDone) throw new Error('回答加载失败。请先到咨询记录确认保存结果和积分消耗。')
   } finally { reader.releaseLock() }
 }
 export function requestId() {

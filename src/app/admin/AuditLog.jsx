@@ -3,8 +3,8 @@ import { Alert, Button, Card, Grid, Input, List, Space, Table, Tabs, Tag, Typogr
 import { api } from './api.js';
 import { timeText } from './format.js';
 
-// 「审计日志」= 管理员对用户做过什么、为什么。
-// 两个只追加的台账并排放：积分发放（points_permanent_ledger）与等级变更（user_tier_ledger）。
+// 只读审计包含管理员调整、兑换和自动消耗。
+// 只追加的台账并排展示：积分变动、等级变更与礼包码兑换。
 // 这里**只读**：台账是证据，不提供改和删的入口 —— 要纠正就再记一笔新的。
 const TIER_LABELS = ['普通用户', '普通会员', 'SVIP'];
 
@@ -20,6 +20,15 @@ function numberText(value, digits = 4) {
   const [whole, fraction] = trimmed.split('.');
   const withSeparators = Number(whole).toLocaleString('zh-CN');
   return fraction ? `${withSeparators}.${fraction}` : withSeparators;
+}
+
+export function signedPoints(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+  return `${Number(value) > 0 ? '+' : ''}${numberText(value)}`;
+}
+
+function giftReward(row) {
+  return row.rewardType === 'points' ? `永久积分 +${row.rewardValue}` : row.rewardType === 'svip' ? 'SVIP' : '普通会员';
 }
 
 export default function AuditLog() {
@@ -53,16 +62,21 @@ export default function AuditLog() {
   const columns = kind === 'points'
     ? [
       common[0], common[1],
-      { title: '增加积分', key: 'points', width: 120, render: (_, row) => <Tag color="green">+{numberText(row.points)}</Tag> },
+      { title: '积分变动', key: 'points', width: 120, render: (_, row) => <Tag color={Number(row.points) < 0 ? 'red' : 'green'}>{signedPoints(row.points)}</Tag> },
       { title: '折合 token', key: 'tokens', width: 130, render: (_, row) => numberText(row.tokens, 0) },
       common[2], common[3],
     ]
-    : [
+    : kind === 'tier' ? [
       common[0], common[1],
       {
         title: '等级变更', key: 'tier', width: 200,
         render: (_, row) => <Space size={4}><Tag>{TIER_LABELS[row.oldTier] ?? row.oldTier}</Tag><span>→</span><Tag color={row.newTier === 2 ? 'gold' : 'blue'}>{TIER_LABELS[row.newTier] ?? row.newTier}</Tag></Space>,
       },
+      common[2], common[3],
+    ] : [
+      common[0], common[1],
+      { title: '礼包码', key: 'code', width: 210, render: (_, row) => <Typography.Text code>{row.code}</Typography.Text> },
+      { title: '奖励', key: 'reward', width: 140, render: (_, row) => giftReward(row) },
       common[2], common[3],
     ];
 
@@ -74,8 +88,9 @@ export default function AuditLog() {
       </div>
       <div className="audit-item-change">
         {kind === 'points'
-          ? <Space size={6}><Tag color="green">+{numberText(row.points)}</Tag><span>≈ {numberText(row.tokens, 0)} token</span></Space>
-          : <Space size={4}><Tag>{TIER_LABELS[row.oldTier] ?? row.oldTier}</Tag><span>→</span><Tag color={row.newTier === 2 ? 'gold' : 'blue'}>{TIER_LABELS[row.newTier] ?? row.newTier}</Tag></Space>}
+          ? <Space size={6}><Tag color={Number(row.points) < 0 ? 'red' : 'green'}>{signedPoints(row.points)}</Tag><span>≈ {numberText(row.tokens, 0)} token</span></Space>
+          : kind === 'tier' ? <Space size={4}><Tag>{TIER_LABELS[row.oldTier] ?? row.oldTier}</Tag><span>→</span><Tag color={row.newTier === 2 ? 'gold' : 'blue'}>{TIER_LABELS[row.newTier] ?? row.newTier}</Tag></Space>
+          : <Space size={6}><Tag color="purple">礼包码</Tag><Typography.Text code>{row.code}</Typography.Text><span>{giftReward(row)}</span></Space>}
       </div>
       <div className="audit-item-reason">{row.reason || '—'}</div>
       <Typography.Text type="secondary">操作人：{row.adminUsername || '—'}</Typography.Text>
@@ -86,7 +101,7 @@ export default function AuditLog() {
     <div className="page-title">
       <div>
         <Typography.Title level={3}>审计日志</Typography.Title>
-        <Typography.Text type="secondary">管理员对用户做过什么、为什么 —— 只追加，不可修改与删除</Typography.Text>
+        <Typography.Text type="secondary">积分变动、等级调整与礼包码兑换记录</Typography.Text>
       </div>
       <Space wrap className="admin-toolbar">
         <Input.Search aria-label="按用户筛选" placeholder="按用户筛选" allowClear value={who} onChange={e => setWho(e.target.value)} onSearch={() => load(kind, who)} style={{ width: 200 }} />
@@ -101,6 +116,7 @@ export default function AuditLog() {
         items={[
           { key: 'points', label: '积分变动' },
           { key: 'tier', label: '等级变更' },
+          { key: 'gift', label: '礼包码兑换' },
         ]}
       />
       {mobile
@@ -109,7 +125,7 @@ export default function AuditLog() {
           dataSource={items}
           renderItem={renderItem}
           pagination={{ pageSize: 20, size: 'small', showSizeChanger: false, hideOnSinglePage: true }}
-          locale={{ emptyText: kind === 'points' ? '还没有发放过永久积分' : '还没有改过用户等级' }}
+          locale={{ emptyText: kind === 'points' ? '暂无积分变动记录' : kind === 'tier' ? '暂无等级变更记录' : '暂无礼包码兑换记录' }}
         />
         : <Table
           rowKey={(row, index) => `${kind}-${row.id ?? row.requestId ?? index}`}
@@ -119,7 +135,7 @@ export default function AuditLog() {
           size="middle"
           scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 20, showSizeChanger: true, hideOnSinglePage: true }}
-          locale={{ emptyText: kind === 'points' ? '还没有发放过永久积分' : '还没有改过用户等级' }}
+          locale={{ emptyText: kind === 'points' ? '暂无积分变动记录' : kind === 'tier' ? '暂无等级变更记录' : '暂无礼包码兑换记录' }}
         />}
     </Card>
   </>;

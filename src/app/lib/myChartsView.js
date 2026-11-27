@@ -210,9 +210,9 @@ export function renderDetailFallbackHTML(chart, meta, err) {
       + esc(chart.bazi) + '</span></div>';
   }
   h += '</div>';
-  h += '<div class="bz-note" style="border:none">⚠ 排盘没能取到（' + esc(err && err.message ? err.message : '网络不通')
-    + '）。四柱若显示，是**存库时的旧快照**（按日粒度算的月柱，交节当天可能是错的）。'
-    + '<br><button type="button" class="detail-retry" onclick="location.reload()">重试排盘</button></div>';
+  h += '<div class="bz-note" style="border:none" role="alert">排盘加载失败。'
+    + (chart.bazi ? '当前四柱为此前保存的结果，可能不准确，节气交界日的月柱尤其需要核对。' : '')
+    + '<br><button type="button" class="detail-retry">重新排盘</button></div>';
   h += '</div>';
   return h;
 }

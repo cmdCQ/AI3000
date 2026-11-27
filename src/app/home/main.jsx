@@ -13,9 +13,6 @@ import { createRoot } from 'react-dom/client'
 import './style.css'
 import {
   FALLBACK_MD,
-  LAUNCH_TS,
-  extractMarqueeText,
-  formatUptime,
   getAnnouncementContent,
   parseUserCookie,
   renderMarkdown,
@@ -124,7 +121,7 @@ function ModuleCard({ icon, name, desc, onClick }) {
   )
 }
 
-function ModulesTab({ marquee, onOpenAnnouncement, onModule, onSuggestion, uptime }) {
+function ModulesTab({ onOpenAnnouncement, onModule, onSuggestion }) {
   return (
     <div id="tab-modules" className="tab-content">
       <div className="announcement-bar" id="announcementBar" onClick={onOpenAnnouncement}>
@@ -134,7 +131,7 @@ function ModulesTab({ marquee, onOpenAnnouncement, onModule, onSuggestion, uptim
         <span className="announcement-icon" aria-hidden="true" />
         <div className="announcement-marquee">
           <span className="announcement-track" id="announcementTrack">
-            {marquee}
+            查看公告
           </span>
         </div>
         <span className="announcement-arrow">›</span>
@@ -143,7 +140,6 @@ function ModulesTab({ marquee, onOpenAnnouncement, onModule, onSuggestion, uptim
       <section className="home-section">
         <div className="section-head">
           <span className="cat">命理</span>
-          <span>命运推演 · 知命而行</span>
         </div>
         <div className="module-list">
           {/* 四柱八字的注释照抄老 HTML 第 86-92 行：这条路本来就是通的，
@@ -160,7 +156,6 @@ function ModulesTab({ marquee, onOpenAnnouncement, onModule, onSuggestion, uptim
       <section className="home-section">
         <div className="section-head">
           <span className="cat">术数</span>
-          <span>即时占卜 · 问事而决</span>
         </div>
         <div className="module-list">
           <ModuleCard
@@ -193,7 +188,7 @@ function ModulesTab({ marquee, onOpenAnnouncement, onModule, onSuggestion, uptim
             onSuggestion()
           }}
         >
-          我们需要你宝贵的建议
+          意见反馈
           <span aria-hidden="true">›</span>
         </a>
       </div>
@@ -205,12 +200,6 @@ function ModulesTab({ marquee, onOpenAnnouncement, onModule, onSuggestion, uptim
           <a href="https://github.com/cmdCQ/" target="_blank" rel="noreferrer">
             CQ / 参群
           </a>
-        </div>
-        <div className="uptime-line">
-          <span>已稳定运行</span>
-          <span className="uptime-timer" id="uptimeTimer">
-            {uptime}
-          </span>
         </div>
       </footer>
     </div>
@@ -312,18 +301,7 @@ function App() {
   const [tab, setTab] = useState('modules')
   const [annOpen, setAnnOpen] = useState(false)
   const [annMd, setAnnMd] = useState('')
-  const [marquee, setMarquee] = useState(
-    '欢迎来到易三千 · AI 命理解读平台已正式上线，八字排盘、梅花易数、六爻起卦，DeepSeek 智能解卦，点击查看详情'
-  )
   const [profileView, setProfileView] = useState('main')
-  const [uptime, setUptime] = useState(() => formatUptime(Date.now(), LAUNCH_TS))
-
-  // 计时器：老实现 setInterval(updateUptime, 1000)
-  useEffect(() => {
-    var id = setInterval(() => setUptime(formatUptime(Date.now(), LAUNCH_TS)), 1000)
-    return () => clearInterval(id)
-  }, [])
-
   // 公告预取 + 24h 冷却自动弹窗（老实现 page-home.js:191 的 prefetchAnnouncement）
   useEffect(() => {
     var alive = true
@@ -333,7 +311,6 @@ function App() {
         if (!alive) return
         var md = getAnnouncementContent(data)
         setAnnMd(md)
-        setMarquee(extractMarqueeText(md))
 
         var user = currentUser()
         var lastKnownUser = readLs('ann_last_user') || ''
@@ -425,11 +402,9 @@ function App() {
             CSS（home.css 没有任何规则命中 #tab-charts）。 */}
         {tab === 'modules' ? (
           <ModulesTab
-            marquee={marquee}
             onOpenAnnouncement={openAnnouncement}
             onModule={onModule}
             onSuggestion={onSuggestion}
-            uptime={uptime}
           />
         ) : (
           <ProfileTab

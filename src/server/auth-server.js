@@ -558,9 +558,6 @@ async function withDbRetry(label, run) {
 const pointsBilling = createPointsBilling(db);
 let pointsInitError = null;
 const pointsInitialized = withDbRetry('points billing init', () => pointsBilling.initSchema())
-  // 建表之后立刻把「每积分多少 token」从库里读进内存（库里的值优先于代码里的默认值）。
-  // 读失败不让整站计价挂掉：沿用默认值，但打日志。
-  .then(() => withDbRetry('points settings load', () => pointsBilling.loadTokensPerPointSetting()))
   .catch(error => {
     pointsInitError = error;
     console.error('[DB] points billing init failed:', error.message);
@@ -634,12 +631,16 @@ async function handleRequest(req, res, pathname, body, url) {
   // ===== Auth APIs =====
 
   // POST /api/send-sms-code — 发送短信验证码
+  // purpose: 'register'（默认）只给未注册手机号发；'reset' 只给已注册手机号发。
+  // 重置密码页如果复用注册的检查逻辑，会对已注册用户回「该手机号已注册」，永远拿不到验证码。
   if (req.method === 'POST' && pathname === '/api/send-sms-code') {
-    const { phone } = body;
+    const { phone, purpose = 'register' } = body;
     if (!phone || !/^1\d{10}$/.test(phone)) return json(res, { error: '请输入正确手机号' }, 400);
+    if (purpose !== 'register' && purpose !== 'reset') return json(res, { error: '请求参数无效' }, 400);
     try {
       const [existing] = await db.query('SELECT phone FROM users WHERE phone = ?', [phone]);
-      if (existing.length > 0) return json(res, { error: '该手机号已注册，请直接登录' }, 409);
+      if (purpose === 'register' && existing.length > 0) return json(res, { error: '该手机号已注册，请直接登录' }, 409);
+      if (purpose === 'reset' && existing.length === 0) return json(res, { error: '该手机号未注册，请先注册' }, 404);
     } catch (e) {
       console.error('SMS registration check failed:', e.message);
       return json(res, { error: '注册服务暂不可用，请稍后重试' }, 503);
@@ -934,7 +935,7 @@ async function handleRequest(req, res, pathname, body, url) {
     }
   }
 
-  // GET /api/admin/settings — 后台可调的运行参数（目前只有「每积分多少 token」）
+  // GET /api/admin/settings — 已核验的固定计费规则（只读）
   if (req.method === 'GET' && pathname === '/api/admin/settings') {
     const payload = checkAuth(req);
     if (!payload || payload.role !== 'admin') return json(res, { error: '未授权' }, 401);
@@ -942,6 +943,8 @@ async function handleRequest(req, res, pathname, body, url) {
       await pointsReady();
       return json(res, {
         tokensPerPoint: pointsBillingModule.TOKENS_PER_POINT,
+        cacheHitWeight: pointsBillingModule.CACHE_HIT_WEIGHT,
+        billingRateEditable: false,
       });
     } catch (e) {
       console.error('Admin settings read error:', e);
@@ -949,22 +952,11 @@ async function handleRequest(req, res, pathname, body, url) {
     }
   }
 
-  // POST /api/admin/settings — 保存运行参数。改完立即生效（内存值 + 库各写一份），
-  // 不需要重启；库是权威，重启后由 `loadTokensPerPointSetting()` 读回来。
+  // 旧客户端写入口显式停用；鉴权后返回只读错误，不触碰配置或账本。
   if (req.method === 'POST' && pathname === '/api/admin/settings') {
     const payload = checkAuth(req);
     if (!payload || payload.role !== 'admin') return json(res, { error: '未授权' }, 401);
-    const bodyIn = body || {};
-    if (!('tokensPerPoint' in bodyIn)) return json(res, { error: '没有要保存的设置项' }, 400);
-    try {
-      await pointsReady();
-      const next = pointsBillingModule.setTokensPerPoint(bodyIn.tokensPerPoint);
-      await pointsBilling.setSetting('tokens_per_point', next);
-      console.log(`[points] 每积分 token 数改为 ${next}（操作人 ${payload.username || 'admin'}）`);
-      return json(res, { ok: true, tokensPerPoint: next });
-    } catch (e) {
-      return json(res, { error: e.status ? e.message : '保存失败' }, e.status || 503);
-    }
+    return json(res, { error: '积分换算固定为 5000 token = 1 积分', code: 'BILLING_RATE_FIXED' }, 405);
   }
 
   // GET /api/admin/audit-log — 「谁在什么时候对谁做了什么、为什么」的统一审计出口。
@@ -979,7 +971,7 @@ async function handleRequest(req, res, pathname, body, url) {
     const who = (url.searchParams.get('username') || '').trim();
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
     const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
-    if (kind !== 'points' && kind !== 'tier') return json(res, { error: 'kind 只能是 points 或 tier' }, 400);
+    if (kind !== 'points' && kind !== 'tier' && kind !== 'gift') return json(res, { error: 'kind 只能是 points、tier 或 gift' }, 400);
     try {
       await pointsReady();
       const where = who ? ' WHERE username = ?' : '';
@@ -989,23 +981,30 @@ async function handleRequest(req, res, pathname, body, url) {
           `SELECT request_id, username, kind, points_tokens, reason, admin_username, created_at
              FROM points_permanent_ledger${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
           [...params, limit, offset]))[0]
-        : (await db.query(
-          `SELECT id, username, old_tier, new_tier, reason, admin_username, created_at
-             FROM user_tier_ledger${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-          [...params, limit, offset]))[0];
+        : kind === 'tier'
+          ? (await db.query(
+            `SELECT id, username, old_tier, new_tier, reason, admin_username, created_at
+               FROM user_tier_ledger${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+            [...params, limit, offset]))[0]
+          : (await db.query(
+            `SELECT id, username, code, reward_type, reward_value, old_tier, new_tier, created_at
+               FROM gift_code_ledger${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+            [...params, limit, offset]))[0];
       return json(res, {
         kind, limit, offset,
         items: rows.map(r => ({
           id: r.id ?? null,
           username: r.username,
-          reason: r.reason,
-          adminUsername: r.admin_username,
+          reason: r.reason || (kind === 'gift' ? `礼包码兑换：${r.code}` : null),
+          adminUsername: r.admin_username || (kind === 'gift' ? 'gift-code' : null),
           createdAt: Number(r.created_at),
           ...(kind === 'points'
             ? { tokens: Number(r.points_tokens), points: Number((Number(r.points_tokens) / pointsBillingModule.TOKENS_PER_POINT).toFixed(4)), requestId: r.request_id, entryKind: r.kind }
-            : { oldTier: Number(r.old_tier), newTier: Number(r.new_tier) }),
+            : kind === 'tier'
+              ? { oldTier: Number(r.old_tier), newTier: Number(r.new_tier) }
+              : { code: r.code, rewardType: r.reward_type, rewardValue: Number(r.reward_value), oldTier: r.old_tier == null ? null : Number(r.old_tier), newTier: r.new_tier == null ? null : Number(r.new_tier) }),
         })),
-      });
+      });;
     } catch (e) {
       console.error('Admin audit-log error:', e);
       return json(res, { error: '记录暂不可用' }, 503);
@@ -1555,6 +1554,21 @@ async function handleRequest(req, res, pathname, body, url) {
     } catch (e) {
       console.error('Points usage error:', e.message);
       return json(res, { error: e.status ? e.message : '积分服务暂不可用' }, e.status || 503);
+    }
+  }
+
+  // POST /api/user/redeem-gift-code — 用户兑换一次性礼包码
+  if (req.method === 'POST' && pathname === '/api/user/redeem-gift-code') {
+    const payload = checkAuth(req);
+    if (!payload) return json(res, { error: '请先登录' }, 401);
+    try {
+      await pointsReady();
+      const code = body?.code;
+      const result = await pointsBilling.redeemGiftCode(payload.username, code);
+      return json(res, result);
+    } catch (e) {
+      console.error('Gift code redeem error:', e.message);
+      return json(res, { error: e.status ? e.message : '兑换失败，请稍后重试', code: e.code || (e.status ? 'GIFT_CODE_ERROR' : 'GIFT_CODE_SERVICE_UNAVAILABLE') }, e.status || 503);
     }
   }
 

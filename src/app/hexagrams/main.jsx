@@ -35,29 +35,10 @@ function Header() {
 /** 老页 `:22-32` 的空态。用户还没点任何卦时显示「如何使用」四格说明。 */
 function DetailEmpty() {
   return (
-    <div className="detail-empty">
-      <div style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text)', marginBottom: '0.3rem' }}>
-        如何使用
-      </div>
-      <div className="use-grid">
-        <div className="use-item">
-          <span className="use-icon">🎯</span>
-          <div className="use-body"><strong>浏览查询</strong>点击任意卦象，查看完整的卦辞、爻辞、象传和现代解读</div>
-        </div>
-        <div className="use-item">
-          <span className="use-icon">🪙</span>
-          <div className="use-body"><strong>占卜查卦</strong>使用三枚硬币/铜钱法起卦后，根据结果查看对应卦象</div>
-        </div>
-        <div className="use-item">
-          <span className="use-icon">📚</span>
-          <div className="use-body"><strong>学习研究</strong>系统学习六十四卦，每卦包含历史典故和现代应用案例</div>
-        </div>
-        <div className="use-item">
-          <span className="use-icon">🔗</span>
-          <div className="use-body"><strong>关联阅读</strong>每个卦象页面都推荐相关卦象，帮助理解卦象之间的联系</div>
-        </div>
-      </div>
-    </div>
+    <details className="detail-empty">
+      <summary>查卦帮助</summary>
+      <p>搜索卦名或选择卦象，查看卦辞、爻辞和象传。详情中可继续阅读典故与相关卦象。</p>
+    </details>
   )
 }
 

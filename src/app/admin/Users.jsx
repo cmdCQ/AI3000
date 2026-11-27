@@ -131,7 +131,7 @@ export default function Users() {
     { title: '会员等级', key: 'tier', render: (_, user) => <Tag color={tierOf(quotaFor(user, tiers)) === 2 ? 'gold' : 'default'}>{TIER_LABELS[tierOf(quotaFor(user, tiers))] || TIER_LABELS[0]}</Tag> },
     { title: '本周积分', key: 'weekly', render: (_, user) => { const q = quotaFor(user, tiers); return <Space direction="vertical" size={0}><span>已用：{numberText(q.pointsUsed)}</span><span>上限：{q.tier === 2 && q.pointsLimit === null ? '无限' : numberText(q.pointsLimit)}</span><span>剩余：{q.tier === 2 && q.pointsRemaining === null ? '无限' : numberText(q.pointsRemaining)}</span></Space>; } },
     { title: '永久积分', key: 'permanent', render: (_, user) => numberText(quotaFor(user, tiers).permanentPoints) },
-    { title: '累计积分', key: 'total', render: (_, user) => numberText(quotaFor(user, tiers).totalPointsUsed) },
+    { title: '累计消耗积分', key: 'total', render: (_, user) => numberText(quotaFor(user, tiers).totalPointsUsed) },
     // createdAt / lastActive 是毫秒时间戳：这里必须格式化，直接渲染数字就是「时间戳」。
     { title: '注册时间', dataIndex: 'createdAt', width: 150, render: timeMinuteText },
     { title: '最后活跃', dataIndex: 'lastActive', width: 150, render: timeMinuteText },
@@ -147,7 +147,7 @@ export default function Users() {
         <div><dt>手机</dt><dd>{text(user.phone)}</dd></div>
         <div><dt>本周积分</dt><dd>已用 {numberText(quota.pointsUsed)} / 上限 {quota.tier === 2 && quota.pointsLimit === null ? '无限' : numberText(quota.pointsLimit)} / 剩余 {quota.tier === 2 && quota.pointsRemaining === null ? '无限' : numberText(quota.pointsRemaining)}</dd></div>
         <div><dt>永久积分</dt><dd>{numberText(quota.permanentPoints)}</dd></div>
-        <div><dt>累计积分</dt><dd>{numberText(quota.totalPointsUsed)}</dd></div>
+        <div><dt>累计消耗积分</dt><dd>{numberText(quota.totalPointsUsed)}</dd></div>
         <div><dt>注册时间</dt><dd>{timeMinuteText(user.createdAt)}</dd></div>
         <div><dt>最后活跃</dt><dd>{timeMinuteText(user.lastActive)}</dd></div>
       </dl>
@@ -156,10 +156,10 @@ export default function Users() {
   };
 
   return <>
-    <div className="page-title"><div><Typography.Title level={3}>用户管理</Typography.Title><Typography.Text type="secondary">易三千管理后台</Typography.Text></div><Space wrap className="admin-toolbar"><Input.Search aria-label="搜索用户" placeholder="搜索账号或手机" allowClear value={query} onChange={event => setQuery(event.target.value)} style={{ width: 240 }} /><Button onClick={load} loading={loading}>刷新</Button></Space></div>
+    <div className="page-title"><div><Typography.Title level={3}>用户管理</Typography.Title></div><Space wrap className="admin-toolbar"><Input.Search aria-label="搜索用户" placeholder="搜索账号或手机" allowClear value={query} onChange={event => setQuery(event.target.value)} style={{ width: 240 }} /><Button onClick={load} loading={loading}>刷新</Button></Space></div>
     <Card>{loadError ? <Alert type="error" title={loadError} action={<Button onClick={load}>重试</Button>} /> : mobile ? <List className="admin-mobile-list" loading={loading} dataSource={filteredRows} renderItem={renderMobileUser} locale={{ emptyText: '暂无用户' }} pagination={{ pageSize: 20, size: 'small', showSizeChanger: false, hideOnSinglePage: true }} /> : <Table rowKey={user => canonicalUsername(user)} loading={loading} columns={columns} dataSource={filteredRows} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20, showSizeChanger: true }} />}</Card>
     <Modal className="admin-mobile-modal" title="永久删除用户" open={Boolean(deleteTarget)} onCancel={() => !deletePending && setDeleteTarget(null)} onOk={deleteUser} okText="永久删除" cancelText="取消" confirmLoading={deletePending} closable={!deletePending} maskClosable={!deletePending} keyboard={!deletePending} cancelButtonProps={{disabled:deletePending}} okButtonProps={{'aria-label':'永久删除',danger:true,disabled:deletePending || deleteConfirmation !== canonicalUsername(deleteTarget)}}>
-      <Alert type="warning" title="此操作不可恢复" description="将永久删除账号及其命盘、梅花/六爻卦例、聊天、八字咨询、建议与积分用量，不保留业务数据。" />
+      <Alert type="warning" title="此操作不可恢复" description="将删除账号及命盘、卦例、聊天、咨询、反馈与积分用量等业务记录。备份及依法保留的信息按隐私政策处理。" />
       <p>请输入账号 <strong>{canonicalUsername(deleteTarget)}</strong> 确认删除：</p>
       <Input aria-label="确认删除账号" value={deleteConfirmation} disabled={deletePending} onChange={event => setDeleteConfirmation(event.target.value)} autoComplete="off" />
       {deleteError && <Alert type="error" title={deleteError} />}
@@ -170,7 +170,7 @@ export default function Users() {
     </Modal>
     <Modal className="admin-mobile-modal" title="调整等级" open={tierOpen} onCancel={() => !tierPending && setTierOpen(false)} footer={null} destroyOnHidden>
       {tierError && <Alert type="error" title={tierError} style={{ marginBottom: 16 }} />}
-      <Form form={tierForm} layout="vertical" onFinish={saveTier}><Form.Item name="tier" label="会员等级" rules={[{ required: true, message: '请选择会员等级' }]}><Select virtual={false} options={tierOptions} /></Form.Item><Form.Item name="reason" label="调整理由" rules={[{ required: true, whitespace: true, message: '请填写调整理由' }, { max: 255, message: '最多 255 个字' }]}><Input.TextArea rows={2} placeholder="会记进「审计日志」，事后能查到是谁、什么时候、为什么改的" /></Form.Item><Button type="primary" htmlType="submit" loading={tierPending}>确认保存</Button></Form>
+      <Form form={tierForm} layout="vertical" onFinish={saveTier}><Form.Item name="tier" label="会员等级" rules={[{ required: true, message: '请选择会员等级' }]}><Select virtual={false} options={tierOptions} /></Form.Item><Form.Item name="reason" label="调整理由" rules={[{ required: true, whitespace: true, message: '请填写调整理由' }, { max: 255, message: '最多 255 个字' }]}><Input.TextArea rows={2} placeholder="如：会员升级申请" /></Form.Item><Button type="primary" htmlType="submit" loading={tierPending}>调整等级</Button></Form>
     </Modal>
   </>;
 }

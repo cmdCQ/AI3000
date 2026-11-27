@@ -595,14 +595,27 @@ export function showAIHome() {
     '</div>';
 }
 
-function showAIRequestFailure(xhr, target, retryButton) {
-  var message = xhr.status === 429 ? '积分不足或请求受限，请稍后重试' : '请求失败，请重试';
-  try {
-    var error = JSON.parse(xhr.responseText || '{}');
-    if (typeof error.error === 'string' && error.error.trim()) message = error.error;
-  } catch (e) { /* 非 JSON 错误体不是解读正文。 */ }
-  target.innerHTML = '<div class="ai-error">' + escHtml(message) + '（未保存本次解读，可重试）</div>'
-    + (retryButton ? '<button class="ai-start-btn" onclick="startButtonClicked()">重试</button>' : '');
+export function aiRequestFailureMessage(xhr) {
+  var error = {};
+  try { error = JSON.parse(xhr.responseText || '{}'); } catch (e) { /* 不展示协议原文。 */ }
+  var code = error.code || error.error;
+  if (['quota_exceeded', 'insufficient_points', 'insufficient_quota'].includes(code)
+      || (typeof error.error === 'string' && /积分(不足|已用完)/.test(error.error))) {
+    return '积分不足，请到账户查看可用积分。';
+  }
+  if (['rate_limited', 'rate_limit_exceeded', 'too_many_requests'].includes(code)) {
+    var seconds = Number(error.retryAfter || error.cooldown || (xhr.getResponseHeader && xhr.getResponseHeader('Retry-After')));
+    return Number.isFinite(seconds) && seconds > 0
+      ? '请求过于频繁，请在 ' + Math.ceil(seconds) + ' 秒后重试。'
+      : '请求过于频繁，请稍后重试。';
+  }
+  return '本次解读未完成。请先到记录中确认保存结果和积分消耗。';
+}
+
+export function showAIRequestFailure(xhr, target, retryButton) {
+  var partial = target.querySelector('.ai-loading') ? '' : target.innerHTML;
+  target.innerHTML = partial + '<div class="ai-error" role="alert">' + escHtml(aiRequestFailureMessage(xhr)) + '</div>'
+    + (retryButton ? '<button class="ai-start-btn" onclick="startButtonClicked()">重新生成</button>' : '');
 }
 
 export function showLoginPrompt(respEl) {
@@ -676,7 +689,7 @@ async function startAIStream() {
     respDiv.innerHTML = '<div class="ai-loading"><div class="ai-spinner"></div>'
       + '<span class="ai-wait"></span></div>';
     // 文案由页面给，故用 textContent 塞（别让配置里的字能变成标签）
-    respDiv.querySelector('.ai-wait').textContent = aiTxt('waitText', '正在检索古籍，即将开始解卦...');
+    respDiv.querySelector('.ai-wait').textContent = '正在生成解读…';
     resp.innerHTML = '';
     resp.appendChild(respDiv);
 
@@ -689,7 +702,7 @@ async function startAIStream() {
       var w = respDiv.querySelector('.ai-wait');
       if (!w) { clearInterval(s.timerId); s.timerId = 0; return; }
       s.elapsed += 1;
-      w.textContent = aiTxt('waitText', '正在检索古籍，即将开始解卦...')
+      w.textContent = '正在生成解读…'
         + '（已等 ' + s.elapsed + ' 秒）';
     }, 1000);
 
@@ -713,7 +726,7 @@ async function startAIStream() {
         respDiv.innerHTML = renderMarkdown(stripTokenTrailer(fullText)) + pointsHtml(fullText)
           + '<p style="color:#991b1b;font-size:0.75rem;margin-top:0.5rem">⚠ 传输中断，以上为已接收内容</p>';
       } else {
-        resp.innerHTML = '<div class="ai-error">❌ 连接失败，请重试</div>';
+        respDiv.innerHTML = '';
       }
     };
 
@@ -766,7 +779,8 @@ async function startAIStream() {
 
   } catch (e) {
     if (e.name !== 'AbortError') {
-      resp.innerHTML = '<div class="ai-error">❌ 解卦失败：'+escHtml(e.message)+'</div>';
+      console.error('[ai-panel]', e);
+      showAIRequestFailure({ status: 0 }, resp, true);
     }
   }
 }

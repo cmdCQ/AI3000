@@ -20,6 +20,21 @@ export async function loadPointsUsage(signal) {
   return data;
 }
 
+export async function redeemGiftCode(code) {
+  const token = getToken();
+  if (!token) throw Object.assign(new Error('请重新登录'), { status: 401 });
+  const response = await fetch('/api/user/redeem-gift-code', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw Object.assign(new Error(data?.error || '兑换失败，请稍后重试'), {
+    status: response.status, code: data?.code || data?.errorCode,
+  });
+  return data;
+}
+
 export async function loadCancellationCapability(signal) {
   const token = getToken();
   if (!token) throw Object.assign(new Error('请重新登录'), { status: 401 });

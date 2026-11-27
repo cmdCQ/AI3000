@@ -14,6 +14,8 @@
 
 #root { display: block; }
 
+.password-rule { margin: .35rem 0 0; color: var(--text-dim); font-size: .76rem; line-height: 1.5; }
+
 .legal-consent {
   display: flex;
   align-items: flex-start;

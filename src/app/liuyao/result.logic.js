@@ -1,7 +1,7 @@
+import { showResultState } from '../mhys/resultState.js';
 import { AUTH } from '../shared/auth.js';
 import { refreshAIPanel } from '../shared/aiPanel.js';
 import { savedAnalysis, renderLiuyaoResult } from '../shared/liuyaoRender.js';
-import { escHtml } from '../shared/uiCommon.js';
 // 六爻结果页（`/liuyao/result.html?id=<记录id>`）的命令式逻辑 —— 阶段 3 第 6 页。
 // 逐字搬运自 `src/web/js/page-liuyao-result.js`（115 行）。
 // ==========================================================================
@@ -74,16 +74,16 @@ export async function load() {
     var headers = token ? { 'Authorization':'Bearer '+token } : {};
     var resp = await fetch('/api/liuyao-records/'+id, { headers:headers });
     if (!resp.ok) {
-      area.innerHTML = '<div class="load-state"><p>排盘记录不存在或已删除</p></div>';
+      showResultState(area, 'liuyao', { status: resp.status, retry: load });
       return;
     }
     data = await resp.json();
     result = typeof data.result_data === 'string' ? JSON.parse(data.result_data) : data.result_data;
   } catch(e) {
-    area.innerHTML = '<div class="load-state"><p>加载失败，请重试</p></div>';
+    showResultState(area, 'liuyao', { retry: load });
     return;
   }
-  if (!result) { area.innerHTML = '<div class="load-state"><p>这条记录里没有排盘数据</p></div>'; return; }
+  if (!result) { showResultState(area, 'liuyao', { incomplete: true }); return; }
 
   result.topic = data.topic || result.topic || '';
   var createdAt = data.created_at
@@ -91,7 +91,7 @@ export async function load() {
     : (result.createdAt || '');
 
   var card = cardFromResult(result);
-  if (!card) { area.innerHTML = '<div class="load-state"><p>这条记录里没有卦（老记录缺卦号）</p></div>'; return; }
+  if (!card) { showResultState(area, 'liuyao', { incomplete: true }); return; }
 
   // 装卦：与排盘页、与 AI 走同一个端点同一条出口
   var pay;
@@ -103,14 +103,15 @@ export async function load() {
     });
     pay = await presp.json();
     if (!presp.ok || !pay.chart) {
-      area.innerHTML = '<div class="load-state"><p>装卦失败：' + escHtml((pay && pay.error) || ('HTTP ' + presp.status)) + '</p></div>';
+      showResultState(area, 'liuyao', { retry: load });
       return;
     }
   } catch(e) {
-    area.innerHTML = '<div class="load-state"><p>装卦请求失败，请检查网络后重试</p></div>';
+    showResultState(area, 'liuyao', { retry: load });
     return;
   }
 
+  try {
   area.innerHTML = renderLiuyaoResult(pay.chart, pay.display, {
     topic: card.topic,
     gender: card.gender,
@@ -124,6 +125,7 @@ export async function load() {
   // 盘已经在了 → 把 AI 块摆出来（存过解读就直接展示，没有就是「开始解卦」）。
   // `savedAnalysis` 是 renderLiuyaoResult() 从 meta 里设好的，故这一句放它后面。
   if (typeof refreshAIPanel === 'function') refreshAIPanel();
+  } catch (e) { showResultState(area, 'liuyao', { retry: load }); }
 }
 
 // 老文件最后一行是裸调 `load();`。ESM 里没有「模块一求值就干活」的余地可控顺序，

@@ -3,3 +3,5 @@
    路径就消失了。顺序不能反 —— auth.css 自己的注释明说它依赖 tokens.css。 */
 @import '../shared/css/tokens.css';
 @import '../shared/css/auth.css';
+
+.password-rule { margin: .35rem 0 0; color: var(--text-dim); font-size: .76rem; line-height: 1.5; }

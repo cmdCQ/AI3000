@@ -145,7 +145,9 @@ describe.each(['mhys', 'liuyao'])('公共引擎默认 %s 回归', cardType => {
     expect(fetch).not.toHaveBeenCalled()
     expect(localStorage.getItem(`${cardType}_anon_used`)).toBeNull()
     expect(el('aiResponse').textContent).toContain('积分不足')
-    expect(el('aiResponse').querySelector('.ai-start-btn').textContent).toBe('重试')
+    expect(el('aiResponse').querySelector('.ai-start-btn').textContent).toBe('重新生成')
+    expect(el('aiResponse').textContent).not.toMatch(/未保存|未扣分/)
+    expect(el('aiResponse').textContent).toContain('到账户查看可用积分')
     expect(el('aiFollowBar').classList.contains('show')).toBe(false)
   })
   it.each([0, 302, 400, 429, 500])('追问非2xx %s 不消费机会，保留问题与重试栏', async status => {

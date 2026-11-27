@@ -45,6 +45,32 @@ test('new phone uses existing SMS success and cooldown contract', async () => {
   assert.equal(failed.data.cooldown, 30);
   assert.equal(sends, 2);
 });
+test('reset purpose sends SMS to a registered phone', async () => {
+  let sends = 0;
+  const handle = route(async (sql, args) => {
+    assert.equal(sql, 'SELECT phone FROM users WHERE phone = ?');
+    assert.equal(args[0], '13800000000');
+    return [[{ phone: '13800000000' }]];
+  }, async () => { sends++; return { ok: true }; });
+  const result = await handle({ phone: '13800000000', purpose: 'reset' });
+  assert.equal(result.status, 200);
+  assert.equal(sends, 1);
+});
+
+test('reset purpose rejects unregistered phone before SMS provider', async () => {
+  let sends = 0;
+  const handle = route(async () => [[]], async () => { sends++; });
+  const result = await handle({ phone: '13800000000', purpose: 'reset' });
+  assert.equal(result.status, 404);
+  assert.equal(result.data.error, '该手机号未注册，请先注册');
+  assert.equal(sends, 0);
+});
+
+test('unknown SMS purpose is rejected before database or provider', async () => {
+  const handle = route(async () => { throw new Error('unexpected database'); }, async () => { throw new Error('unexpected SMS'); });
+  assert.equal((await handle({ phone: '13800000000', purpose: 'other' })).status, 400);
+});
+
 test('invalid phone never queries database or sends SMS', async () => {
   const handle = route(async () => { throw new Error('unexpected database'); }, async () => { throw new Error('unexpected SMS'); });
   assert.equal((await handle({ phone: 'bad' })).status, 400);

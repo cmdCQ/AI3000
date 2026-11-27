@@ -39,14 +39,14 @@ describe('维度表', () => {
       overall: '总体评价',
       ui: 'UI 界面舒适度',
       feature: '功能适用度',
-      ai: 'AI 解析准确度',
+      ai: '解读有用程度',
       responseSpeed: '响应速度',
-      accuracy: '解析内容丰富度',
+      accuracy: '解读内容丰富度',
     })
   })
 })
 
-describe('LABEL_TEXTS（老 page-suggestion.js:4-11 逐字）', () => {
+describe('LABEL_TEXTS（确认后的反馈维度词表）', () => {
   it('六个维度、每行 6 档、第 0 档都是「请评分」', () => {
     expect(Object.keys(LABEL_TEXTS).sort()).toEqual([...RATING_KEYS].sort())
     for (const k of RATING_KEYS) {
@@ -60,7 +60,7 @@ describe('LABEL_TEXTS（老 page-suggestion.js:4-11 逐字）', () => {
       overall: ['请评分', '很差', '较差', '一般', '满意', '非常满意'],
       ui: ['请评分', '很不舒适', '不太舒适', '一般', '舒适', '非常舒适'],
       feature: ['请评分', '完全不适用', '不太适用', '一般', '适用', '非常适用'],
-      ai: ['请评分', '完全不准确', '不太准确', '一般', '准确', '非常准确'],
+      ai: ['请评分', '没有帮助', '帮助较少', '一般', '有帮助', '非常有帮助'],
       responseSpeed: ['请评分', '非常慢', '较慢', '一般', '较快', '非常快'],
       accuracy: ['请评分', '很贫乏', '不够丰富', '一般', '丰富', '非常丰富'],
     })

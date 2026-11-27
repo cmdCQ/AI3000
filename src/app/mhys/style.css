@@ -24,3 +24,15 @@
    避免以后有人给 #root 加样式时误以为它「本来就有」。与 ai-chat/style.css
    里那条 `#root { height: 100% }` 同源（那边是真的需要高度，这边不需要）。 */
 #root { display: block; }
+
+/* 让文本输入在窄屏收缩；复选框不继承输入框的 flex 和内边距。 */
+#methodParams .num-input-row > input {
+  min-width: 0;
+  width: 0;
+  box-sizing: border-box;
+}
+#methodParams .cb-inline { flex: 0 0 auto; }
+#methodParams .cb-inline input[type="checkbox"] {
+  flex: 0 0 15px;
+  padding: 0;
+}

@@ -17,7 +17,7 @@ import './style.css'
 // 老 `page-register.js:1`：模块求值时跳转，早于首帧。理由同登录页。
 if (isLoggedIn()) window.location.href = '/'
 
-function RegisterPage() {
+export function RegisterPage() {
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -100,8 +100,7 @@ function RegisterPage() {
   return (
     <div className="auth-wrapper">
       <div className="auth-card">
-        <h1>易三千</h1>
-        <p className="sub">注册账号，开启 AI 命理解读</p>
+        <h1>注册账号</h1>
 
         <form className="auth-form" id="registerForm" onSubmit={onSubmit}>
           <label>手机号</label>
@@ -144,12 +143,15 @@ function RegisterPage() {
           <input
             type="password"
             id="password"
-            placeholder="至少 6 位密码"
+            placeholder="输入密码"
+            aria-describedby="passwordRule"
             autoComplete="new-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+
+          <p id="passwordRule" className="password-rule">密码至少 6 位</p>
 
           <label>确认密码</label>
           <input

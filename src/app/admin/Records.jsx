@@ -45,7 +45,7 @@ export default function Records({kind}) {
     {title:'起卦方式',dataIndex:'method'}, {title:'起卦时间',render:(_,r)=>r.divinationTime||displayDate(r.createdAt)},
   ];
   else columns=[{title:'建议内容',dataIndex:'content',render:v=><span style={{whiteSpace:'pre-wrap'}}>{v||'无文字建议'}</span>},
-    {title:'评分',render:(_,r)=>Object.entries(r.ratings||{}).map(([k,v])=>`${({overall:'综合',ui:'界面',feature:'功能',ai:'AI',responseSpeed:'速度',accuracy:'准确性'})[k]||k} ${v??'—'}`).join(' / ')},
+    {title:'评分',render:(_,r)=>Object.entries(r.ratings||{}).map(([k,v])=>`${({overall:'综合',ui:'界面',feature:'功能',ai:'解读有用程度',responseSpeed:'速度',accuracy:'解读内容丰富度'})[k]||k} ${v??'—'}`).join(' / ')},
     {title:'提交时间',dataIndex:'createdAt',render:displayDate}];
   if(kind!=='suggestions')columns.push({title:'操作',fixed:'right',render:(_,r)=><Button danger onClick={()=>{setTarget(r);setDeleteError('')}}>删除</Button>});
   const filtered=current?records.filter(r=>(!type||r.type===type)&&`${r.name||''} ${r.topic||''} ${r.content||''}`.includes(search)):groups.filter(u=>String(identity(u)).includes(search));
@@ -56,7 +56,7 @@ export default function Records({kind}) {
       <Button className="mobile-card-primary" onClick={()=>setCurrent(identity(item))}>查看记录</Button>
     </List.Item>;
     const titleValue=kind==='charts'?item.name||'未命名':kind==='divination'?item.topic||'无事项':item.content||'无文字建议';
-    const typeValue=kind==='charts'?(item.gender==='male'?'男':item.gender==='female'?'女':'—'):kind==='divination'?(item.type==='liuyao'?'六爻':'梅花易数'):Object.entries(item.ratings||{}).map(([k,v])=>`${({overall:'综合',ui:'界面',feature:'功能',ai:'AI',responseSpeed:'速度',accuracy:'准确性'})[k]||k} ${v??'—'}`).join(' / ');
+    const typeValue=kind==='charts'?(item.gender==='male'?'男':item.gender==='female'?'女':'—'):kind==='divination'?(item.type==='liuyao'?'六爻':'梅花易数'):Object.entries(item.ratings||{}).map(([k,v])=>`${({overall:'综合',ui:'界面',feature:'功能',ai:'解读有用程度',responseSpeed:'速度',accuracy:'解读内容丰富度'})[k]||k} ${v??'—'}`).join(' / ');
     return <List.Item className="admin-mobile-card" key={`${item.type||kind}-${item.id}`}>
       <div className="mobile-card-header">{kind==='suggestions'?<Typography.Text strong className="mobile-record-content">{titleValue}</Typography.Text>:<a className="mobile-record-link" href={kind==='charts'?`/my-charts/?id=${encodeURIComponent(item.id)}&admin=1`:`/${item.type==='liuyao'?'liuyao':'mhys'}/result.html?id=${encodeURIComponent(item.id)}&admin=1`} target="_blank" rel="noopener noreferrer">{titleValue}</a>}{kind==='divination'&&<Tag>{typeValue}</Tag>}</div>
       <dl className="mobile-fields">{kind==='charts'&&<><div><dt>性别</dt><dd>{typeValue}</dd></div><div><dt>出生日期</dt><dd>{item.birth?.year?`${item.birth.year}-${item.birth.month}-${item.birth.day}`:'—'}</dd></div><div><dt>出生地</dt><dd>{item.birthplace||'—'}</dd></div><div><dt>创建时间</dt><dd>{displayDate(item.createdAt)}</dd></div></>}{kind==='divination'&&<><div><dt>起卦方式</dt><dd>{item.method||'—'}</dd></div><div><dt>起卦时间</dt><dd>{item.divinationTime||displayDate(item.createdAt)}</dd></div></>}{kind==='suggestions'&&<><div><dt>评分</dt><dd>{typeValue||'—'}</dd></div><div><dt>提交时间</dt><dd>{displayDate(item.createdAt)}</dd></div></>}</dl>
@@ -70,7 +70,7 @@ export default function Records({kind}) {
     <Card><Space wrap className="admin-toolbar" style={{marginBottom:16}}><Input aria-label="搜索记录" placeholder={current?'搜索当前用户记录':'搜索账号'} value={search} onChange={e=>setSearch(e.target.value)} allowClear/>
       {current&&kind==='divination'&&<Select aria-label="卦例类型" placeholder="全部类型" allowClear value={type} onChange={setType} options={[{value:'mhys',label:'梅花易数'},{value:'liuyao',label:'六爻'}]} style={{width:140}}/>}</Space>
       {error?<Alert type="error" title={error} action={<Button onClick={load}>重试</Button>}/>:mobile?mobileList:<Table rowKey={r=>current?`${r.type||kind}-${r.id}`:identity(r)} columns={current?columns:groupColumns} dataSource={filtered} loading={loading} scroll={{x:'max-content'}} locale={{emptyText:<Empty description="暂无记录"/>}} pagination={{pageSize:20}}/>}
-      {current&&kind==='charts'&&<Typography.Paragraph type="secondary">接口最多返回最近 200 份命盘；当前分页只针对已加载数据。</Typography.Paragraph>}
+      {current&&kind==='charts'&&<Typography.Paragraph type="secondary">显示最近 200 份命盘，搜索和分页仅针对已加载的记录。</Typography.Paragraph>}
     </Card>
     <Modal className="admin-mobile-modal" title="删除记录" open={Boolean(target)} onCancel={()=>!deleting&&setTarget(null)} onOk={remove} okText="确认删除" cancelText="取消" confirmLoading={deleting} okButtonProps={{danger:true}}>
       <p>确定删除“{target?.name||target?.topic||'此记录'}”？此操作不可恢复。</p>{deleteError&&<Alert type="error" title={deleteError}/>}</Modal>
